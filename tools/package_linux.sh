@@ -7,7 +7,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 version="${1:-0.12.0}"
 dist="$root/dist"
 stage_root="$root/.package-staging/linux-x64"
-stage="$stage_root/Plumbob Engine"
+stage="${PLUMBOB_PACKAGE_STAGE:-$stage_root/Plumbob Engine}"
 zip_path="$dist/Plumbob-Engine-Linux-x64.zip"
 export DOTNET_CLI_HOME="${DOTNET_CLI_HOME:-$root/runtime/dotnet}"
 export NUGET_PACKAGES="${NUGET_PACKAGES:-$root/runtime/nuget}"
@@ -48,16 +48,31 @@ if [[ -z "$sdl_real" || ! -f "$sdl_real" ]]; then
   exit 1
 fi
 
-rm -rf "$stage"
-mkdir -p "$stage"
+if [[ -n "${PLUMBOB_PACKAGE_STAGE:-}" ]]; then
+  if [[ "${PLUMBOB_PACKAGE_STAGE_ONLY:-0}" != 1 ]]; then
+    echo "error: a custom package stage requires PLUMBOB_PACKAGE_STAGE_ONLY=1" >&2
+    exit 1
+  fi
+  mkdir -p "$stage"
+  if [[ -n "$(find "$stage" -mindepth 1 -print -quit)" ]]; then
+    echo "error: custom package stage must be empty: $stage" >&2
+    exit 1
+  fi
+else
+  rm -rf "$stage"
+  mkdir -p "$stage"
+fi
 
 dotnet restore "$root/native/SimsSDL/SimsSDL.csproj" -r linux-x64 \
-  -p:EnableWindowsTargeting=true -p:NuGetAudit=false --disable-build-servers -nologo
+  -p:EnableWindowsTargeting=true -p:NuGetAudit=false \
+  -p:PublishReadyToRunUseRuntimePackOptimizationData="${PLUMBOB_R2R_PGO:-true}" --disable-build-servers -nologo
 
 dotnet clean "$root/native/SimsSDL/SimsSDL.csproj" -c Release -p:EnableWindowsTargeting=true --disable-build-servers -nologo >/dev/null
 dotnet publish "$root/native/SimsSDL/SimsSDL.csproj" -c Release -r linux-x64 --self-contained true \
   --no-restore -p:Version="$version" -p:InformationalVersion="$version" \
   -p:EnableWindowsTargeting=true -p:NuGetAudit=false -p:DebugType=None -p:DebugSymbols=false \
+  -p:TieredPGO="${PLUMBOB_TIERED_PGO:-}" \
+  -p:PublishReadyToRunUseRuntimePackOptimizationData="${PLUMBOB_R2R_PGO:-true}" \
   -p:Deterministic=true -p:PathMap="$root=/src" --disable-build-servers -o "$stage"
 
 find "$stage" -type f -name '*.pdb' -delete
@@ -84,6 +99,11 @@ game_args=(--platform linux)
 if [[ -d "$root/runtime/game" ]]; then game_args+=(--game "$root/runtime/game"); fi
 if [[ -n "${SIMS_GAME_DIR:-}" ]]; then game_args+=(--game "$SIMS_GAME_DIR"); fi
 python3 "$root/tools/checks/check_release_bundle.py" "$stage" "${game_args[@]}"
+
+if [[ "${PLUMBOB_PACKAGE_STAGE_ONLY:-0}" == 1 ]]; then
+  echo "Built Linux package in $stage ($version)"
+  exit 0
+fi
 
 rm -f "$zip_path"
 python3 - "$stage" "$zip_path" <<'EOF'

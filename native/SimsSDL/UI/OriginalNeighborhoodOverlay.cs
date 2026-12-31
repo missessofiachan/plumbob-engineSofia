@@ -678,6 +678,8 @@ public sealed class OriginalNeighborhoodOverlay
     private readonly IReadOnlyList<Manifest.Entry> _entries;
 
     internal IReadOnlyList<Manifest.Entry> HouseEntries => _entries;
+    internal string HouseAddress(Manifest.Entry entry) =>
+        OriginalUIStrings.Format(StreetTemplate(entry), [entry.House.ToString(CultureInfo.InvariantCulture)]);
 
     internal void ApplyHighResHouseThumbnail(
         int house,
@@ -1905,7 +1907,7 @@ public sealed class OriginalNeighborhoodOverlay
         string Template(int idx) =>
             _strings.NeighborhoodRollover(idx, RolloverFallbacks.GetValueOrDefault(idx, string.Empty));
 
-        string address = OriginalUIStrings.Format(StreetTemplate(entry), [entry.House.ToString(CultureInfo.InvariantCulture)]);
+        string address = HouseAddress(entry);
         if (entry.House is >= 90 and <= 92)
         {
             string lotName = entry.PopupName ?? Template(22);

@@ -35,6 +35,25 @@ pwsh -File tools/package_windows.ps1 -Version <version> -SdlDir C:\path\to\SDL3
 dotnet test native/SimsEngine.Tests/SimsEngine.Tests.csproj -c Release -p:EnableWindowsTargeting=true --filter "FullyQualifiedName!~E2E" --nologo
 ```
 
+For an optimized local Linux x64 build, run `./build.sh` from the host. It uses
+the `fedora` distrobox, the .NET 9 SDK, Clang, Ninja, mold, sccache, and SDL3
+build dependencies (including ALSA, PulseAudio, PipeWire, Wayland, X11 and
+Vulkan development files). SDL3 3.4.22 and mimalloc 3.7.2 sources are fetched
+into `runtime/native-build`; their native libraries use `-march=native`,
+ThinLTO and mold. Set `PLUMBOB_DISTROBOX`, `PLUMBOB_INSTALL_DIR`, or
+`PLUMBOB_JOBS` to change the container, destination, or parallelism. The
+default destination is `~/Desktop/Plumbob Engine`; existing matching files are
+overwritten, but unrelated files are not removed.
+
+Run `./build.sh --help` for options including `--portable`, `--test`, and
+`--no-stage`. The self-contained .NET application retains ReadyToRun and
+runtime-loaded plugins; its JIT selects instructions for the running CPU.
+`--pgo` opts into .NET dynamic PGO, which profiles and optimizes code during
+each play session; it is off by default. This is not a two-pass trained
+native build, and the bundled .NET runtime itself is prebuilt. The launcher
+preloads mimalloc for native allocations; it does not replace the .NET managed
+garbage collector.
+
 ## Make a pack
 
 Use the [Plumbob Engine UI guide](native/SimsPluginApi/PlumbobUI.md) to build classic windows in C# or JSON. The [Savings Goal example](native/Examples/SavingsGoal) shows both in one pack.

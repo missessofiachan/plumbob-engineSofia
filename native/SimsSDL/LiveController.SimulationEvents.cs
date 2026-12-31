@@ -375,6 +375,7 @@ internal sealed partial class LiveController
             {
                 byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(evt);
                 using var doc = JsonDocument.Parse(bytes);
+                CaptureDiscordPluginState(doc.RootElement);
                 _clientPlugins?.ApplyServerStates(doc.RootElement);
             }
 
@@ -384,6 +385,7 @@ internal sealed partial class LiveController
                 && clientStatesResult.TryGetProperty("states", out _)
                 && clientStatesResult.TryGetProperty("blackboard", out _))
             {
+                CaptureDiscordPluginState(clientStatesResult);
                 _clientPlugins?.ApplyServerStates(clientStatesResult);
             }
 

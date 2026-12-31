@@ -2657,6 +2657,7 @@ internal sealed partial class LiveController
     private void SavePlayOptions(OriginalOptionsPanelOverlay.PlayOptionsState updated, bool suppressSound = false)
     {
         Ui.OptionsPanel.PlayOptions = updated;
+        UpdateDiscordPresence(force: true);
         Ui.OptionsPanel.EffectiveUIScale = Renderer.UIScale;
         Ui.ApplyClock(updated.Use24HourTime ?? Ui.Strings.Use24HourTime);
         Ui.ApplySharpText(updated.SharpText);

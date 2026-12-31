@@ -60,6 +60,9 @@ internal sealed class FanSeasonsWeather
     public FanSeasonsWeather(LotRenderer renderer) => _renderer = renderer;
 
     public int? IconSeason => _active && _follows ? _season : null;
+    internal string? PresenceWeather => _active && _follows
+        ? _kind switch { Clear => "Clear", Rain => "Rain", Snow => "Snow", Storm => "Storm", _ => null }
+        : null;
 
     public void Update(IReadOnlyDictionary<string, JsonElement> state)
     {

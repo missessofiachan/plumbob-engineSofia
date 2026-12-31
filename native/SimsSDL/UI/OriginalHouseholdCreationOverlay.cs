@@ -111,6 +111,7 @@ public sealed partial class OriginalHouseholdCreationOverlay
     private Page _page = Page.Family;
     private Field _field = Field.Family;
     private string _familyName = "";
+    internal string FamilyName => _familyName;
     private Draft _draft = new();
     private HouseholdAppearanceCatalog? _appearanceCatalog;
     private int? _editingMember;

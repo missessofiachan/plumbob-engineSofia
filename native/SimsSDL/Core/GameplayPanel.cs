@@ -680,6 +680,12 @@ public sealed record GameplayPanelState
     [JsonPropertyName("minutes")]
     public required int Minutes { get; init; }
 
+    [JsonPropertyName("day")]
+    public int? Day { get; init; }
+
+    [JsonPropertyName("hasFire")]
+    public bool HasFire { get; init; }
+
     [JsonPropertyName("budget")]
     public int? Budget { get; init; }
 

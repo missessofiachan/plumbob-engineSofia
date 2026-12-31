@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Sofia.Discord;
 
 namespace SimsSDL;
 
@@ -53,6 +54,7 @@ internal sealed class Options
 
     public bool UiStudio { get; set; }
     public bool HelpRequested { get; set; }
+    public bool DiscordRpcDebug { get; set; }
 
     public Options()
     {
@@ -83,6 +85,9 @@ internal sealed class Options
             string argument = args[index++];
             switch (argument)
             {
+                case "--discord-rpc-debug":
+                    DiscordRpcDebug = true;
+                    break;
                 case "--ui-studio":
                     UiStudio = true;
                     break;
@@ -413,7 +418,7 @@ internal static unsafe partial class Program
             SimsSDL [--house <1-100>] [--game <game dir> | --choose-game] [--workspace <repo>] [--data-root <dir>] [--profile player]
                     [--neighborhood 1] [--speed 0|1|3|10] [--answer-dialogs] [--no-audio] [--packs <dir>] [--script <file>]
                     [--log <file>] [--gpu-driver <direct3d12|vulkan|direct3d11|metal>] [--hot-reload-shaders | --no-hot-reload-shaders]
-                    [--language <1-20|pt-BR|en>]
+                    [--language <1-20|pt-BR|en>] [--discord-rpc-debug]
             SimsSDL --ui-studio [--game <game dir>]
             SimsSDL [--packs <dir>] --pack-report | --validate-packs | --list-plugins | --trust-plugin <pack> | --revoke-plugin <pack>
                     | --allocate-object-guid <name> --pack-id <pack> | --reserve-object-guid <name> --pack-id <pack> | --mount <dir>
@@ -477,6 +482,11 @@ internal static unsafe partial class Program
             string dataRoot = options.DataRoot ?? InstallLocator.DefaultDataRoot(workspace);
             options.Workspace = workspace;
             options.DataRoot = dataRoot;
+            bool enableDiscord = options.PackCommand is null && !options.UiStudio
+                && options.Scene is null && options.Png is null && options.RecordManifest is null && options.Script is null;
+            var discordOptions = enableDiscord ? OriginalOptionsPanelOverlay.PlayOptionsState.Read(dataRoot).Discord : null;
+            if (options.DiscordRpcDebug && discordOptions is not null) discordOptions = discordOptions with { DebugLogging = true };
+            using var discord = discordOptions is not null ? new DiscordRichPresenceService(discordOptions, AppLog.Info) : null;
 
             // Idioma: --language tem prioridade; senão, o arquivo language.txt na pasta de dados do Plumbob Engine.
             SimsSDL.Core.InstalledGameLanguage.Override =
@@ -613,6 +623,7 @@ internal static unsafe partial class Program
                     SDLAudioPlayer.LockstepCaptureEnabled = options.MuteCapture;
                     AppLog.SetStage($"Initializing LiveController (house={options.House?.ToString(CultureInfo.InvariantCulture) ?? "neighborhood"}, audio={options.Audio}, profile={options.Profile}, neighborhood={options.Neighborhood})");
                     var live = new LiveController(options, options.House, renderer);
+                    live.DiscordPresence = discord;
                     AppLog.Info("LiveController constructed; entering window loop.");
                     bool stopped = false;
                     try

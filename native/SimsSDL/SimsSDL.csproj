@@ -17,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../sofia/SimsSDL/**/*.cs" Link="sofia/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../StudioSession.cs" Link="StudioSession.cs" />
     <PackageReference Include="NLayer" Version="3.0.1" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />

@@ -745,6 +745,8 @@ internal sealed partial class SimulationServer
         budgetReport = BudgetReport(sharedValuation),
         hours = world?.Clock.Hour ?? 0,
         minutes = world?.Clock.Minute ?? 0,
+        day = world?.Clock.Day,
+        hasFire = world?.WalkOrder.Any(item => item.TypeRecord?.Key == BurnPrimitive.FireType) == true,
         seconds = world?.Clock.Second ?? 0,
         fanSeasons = world is { FanSeasons: { } fanSeasons } seasonsWorld && fanSeasons.State(seasonsWorld) is var fanState
             ? new

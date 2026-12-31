@@ -64,6 +64,9 @@ __pycache__/
 !/tools/play_sdl.command
 !/tools/ui_studio.command
 !/tools/seal_pack_resources.py
+!/tools/discord-assets/
+# Built art can contain the owner's game graphics; never commit it by accident.
+/tools/discord-assets/out/
 !/tools/checks/
 /tools/checks/*
 !/tools/checks/check_release_bundle.py

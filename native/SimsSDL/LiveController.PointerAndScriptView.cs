@@ -2801,6 +2801,7 @@ internal sealed partial class LiveController
 
     public void Tick(CGSize canvas)
     {
+        UpdateDiscordPresence();
         _canvas = canvas;
         if (_clientPlugins is { HasClientPlugins: true })
         {
