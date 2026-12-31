@@ -1009,6 +1009,16 @@ public readonly record struct PluginVehiclePose(
     [property: JsonPropertyName("motion")] PluginVehicleMotion Motion,
     [property: JsonPropertyName("brake")] float Brake);
 
+// Lot bounds in camera space, in tiles, of furniture that appeared or went away, and the floor area its contact shading covers.
+public readonly record struct PluginCasterChange(Vector3 Min, Vector3 Max, Vector4 Floor);
+
+// Everything that differs from the previously drawn scene when the building itself stayed the same.
+public sealed record PluginFurnitureChange(
+    long PreviousSceneRevision,
+    IReadOnlyList<Vector4> SceneBoxes,
+    IReadOnlyList<PluginCasterChange> Casters,
+    float GroundSpread);
+
 public readonly record struct PluginSceneryInstance(uint Guid, string Name, float X, float Y);
 
 public sealed record PluginLotRenderState(
@@ -1046,6 +1056,7 @@ public sealed record PluginLotRenderState(
     public long PreviousAnimationSequence { get; init; }
     public long PreviousDynamicSpriteSequence { get; init; }
     public IReadOnlyList<Vector4>? AnimationDirtySceneBoxes { get; init; }
+    public PluginFurnitureChange? FurnitureChange { get; init; }
     public ulong HostRenderSignature { get; init; }
     public int? SceneColorSignature { get; init; }
     public bool IsZoomInterpolating { get; init; }

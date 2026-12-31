@@ -144,6 +144,8 @@ Plumbob Engine keeps its saves, settings and logs in its own folder, separate fr
 
 Your families and houses are in `runtime/profiles`, and backups are in `Saves/backups` inside each profile.
 
+To update by hand, replace only the app on Mac or the unzipped game folder on Windows and Linux. Keep the folder listed above, because deleting it deletes your saves.
+
 ## Bring in a neighborhood
 
 Drag any of these into the Plumbob Engine window:

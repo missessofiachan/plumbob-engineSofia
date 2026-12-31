@@ -2404,6 +2404,33 @@ flows = {
         shot {shots}/depth-3-counter.png
         quit
     """,
+    "phone-invite": """
+        autodismiss
+        waitfor lot 900
+        waitfor quiet
+        cheat set_hour 18
+        control Select Mortimer
+        cancelactions
+        wait 20
+        clickobject phone
+        waitfor menu
+        autodismiss off
+        choose Call Neighbor
+        keep-speed 2
+        waitfor dialog 1200
+        wait 20
+        key right
+        key down
+        wait 5
+        shot {shots}/phone-invite-book.png
+        key enter
+        waitfor nodialog 300
+        waitfor dialog 1200
+        keep-speed off
+        wait 20
+        shot {shots}/phone-invite.png
+        quit
+    """,
     "inventory": """
         autodismiss
         waitfor lot
@@ -8617,6 +8644,32 @@ def run(name, work):
             for existing in imports.glob("*.FAM"):
                 existing.unlink()
             shutil.copyfile(game / "UserData/Tutorial.FAM", imports / "Imported.FAM")
+    if name == "phone-invite":
+        boot = work / "boot.script"
+        boot.write_text("autodismiss\nwaitfor neighborhood\nquit\n")
+        seeded = run_app([str(app), "--neighborhood", "1", "--no-audio", *arguments, "--script", str(boot)], env, timeout=90)
+        if seeded.timed_out or seeded.returncode != 0:
+            return f"profile seed failed: {seeded.stderr[-400:]}"
+        for character in (data / "runtime/profiles/player/UserData/Characters").glob("User*.iff"):
+            content = bytearray(character.read_bytes())
+            offset = 64
+            while offset + 76 <= len(content):
+                size = int.from_bytes(content[offset + 4:offset + 8], "big")
+                if size < 76:
+                    break
+                if content[offset:offset + 4] == b"BMP_":
+                    content[offset:offset + 4] = b"XXXX"
+                offset += size
+            character.write_bytes(content)
+        neighborhood = data / "runtime/profiles/player/UserData/Neighborhood.iff"
+        content = bytearray(neighborhood.read_bytes())
+        mortimer = content.find((34).to_bytes(2, "little") + (0xC07F6184).to_bytes(4, "little"))
+        words = lambda *values: b"".join(value.to_bytes(4, "little") for value in values)
+        cassandra = content.find(words(1, 32, 1, 75), mortimer)
+        if mortimer < 0 or not 0 < cassandra - mortimer < 200:
+            return "Mortimer's relationships were not found"
+        content[cassandra:cassandra + 16] = words(1, 48, 1, 75)
+        neighborhood.write_bytes(content)
     if name == "language-restart":
         settings = data / "Settings/options.json"
         settings.parent.mkdir(parents=True, exist_ok=True)

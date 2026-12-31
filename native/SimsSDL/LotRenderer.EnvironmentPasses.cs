@@ -2996,11 +2996,21 @@ public sealed partial class LotRenderer
         long prevAnimSeq = _lastPluginAnimSeq;
         long prevDynSpriteSeq = _lastPluginDynSpriteSeq;
         IReadOnlyList<Vector4>? animDirtyBoxes = null;
-        if (!hasBuildOverlay
-            && _lastPluginSceneRevision == _sceneRevision
+        bool voxelsReplaced = !ReferenceEquals(_lastPluginVoxelMap, _voxelMap);
+        List<PluginCasterChange>? casterChanges = null;
+        if ((voxelsReplaced || _lastPluginDrawnRevision != _sceneRevision)
             && _lastPluginAssetZoom == curAssetZoom
-            && ReferenceEquals(_lastPluginVoxelMap, _voxelMap)
-            && (_animationSequence != prevAnimSeq || RenderedSpriteSequence != prevDynSpriteSeq))
+            && _lastPluginScene is { } lastScene
+            && FurnitureChanges.SameBuilding(lastScene, _lastPluginStaticSprites, _lastPluginStaticMeshes, scene, _staticSprites, _staticMeshes))
+        {
+            casterChanges = FurnitureChanges.Casters(lastScene.VoxelMap, scene.VoxelMap);
+        }
+        if (casterChanges is not null
+            || (!hasBuildOverlay
+                && _lastPluginSceneRevision == _sceneRevision
+                && _lastPluginAssetZoom == curAssetZoom
+                && !voxelsReplaced
+                && (_animationSequence != prevAnimSeq || RenderedSpriteSequence != prevDynSpriteSeq)))
         {
             _dirtySceneBoxesScratch.Clear();
             var boxes = _dirtySceneBoxesScratch;
@@ -3048,7 +3058,7 @@ public sealed partial class LotRenderer
                     boxes.Add(_currPluginDynMeshes[i].Bounds);
             }
 
-            if (RenderedSpriteSequence != prevDynSpriteSeq || _lastPluginDynSprites.Count != _currPluginDynSprites.Count)
+            if (casterChanges is not null || RenderedSpriteSequence != prevDynSpriteSeq || _lastPluginDynSprites.Count != _currPluginDynSprites.Count)
             {
                 bool fastDiffDone = false;
                 if (_lastPluginDynSprites.Count == _currPluginDynSprites.Count)
@@ -3183,7 +3193,10 @@ public sealed partial class LotRenderer
             DynamicSpriteSequence = RenderedSpriteSequence,
             PreviousAnimationSequence = prevAnimSeq,
             PreviousDynamicSpriteSequence = prevDynSpriteSeq,
-            AnimationDirtySceneBoxes = animDirtyBoxes,
+            AnimationDirtySceneBoxes = casterChanges is null ? animDirtyBoxes : null,
+            FurnitureChange = casterChanges is not null && animDirtyBoxes is not null
+                ? new PluginFurnitureChange(_lastPluginDrawnRevision, animDirtyBoxes, casterChanges, FurnitureChanges.GroundSpread(scene))
+                : null,
             HostRenderSignature = hostSig,
             SceneColorSignature = Speed == 0 || AmbientPaused
                 ? HashCode.Combine(_lotColorKey, _grassColorKey, outdoorLightTint, scene.Lighting?.Backdrop, ShadowsEnabled)
@@ -3233,6 +3246,10 @@ public sealed partial class LotRenderer
         }
 
         _lastPluginSceneRevision = _sceneRevision;
+        _lastPluginDrawnRevision = _sceneRevision;
+        _lastPluginScene = scene;
+        _lastPluginStaticSprites = _staticSprites;
+        _lastPluginStaticMeshes = _staticMeshes;
         _lastPluginAnimSeq = _animationSequence;
         _lastPluginDynSpriteSeq = RenderedSpriteSequence;
         _lastPlantCount = plantCount;

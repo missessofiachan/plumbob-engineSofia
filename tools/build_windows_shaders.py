@@ -60,7 +60,13 @@ def build(client, dxc, source, output, cache):
         print(f"{source}: {len(inputs) - len(misses)} cached, {len(misses)} to compile", flush=True)
         if not misses:
             return
-        subprocess.run([client, "--compile-dxbc", pending, pending], check=True)
+        try:
+            subprocess.run([client, "--compile-dxbc", pending, pending], check=True)
+        except subprocess.CalledProcessError:
+            errors = pending / "errors.txt"
+            if errors.is_file():
+                print(errors.read_text(encoding="utf-8", errors="replace"), flush=True)
+            raise
         for shader, (files, entry) in misses.items():
             profile = "vs_6_0" if shader.stem.endswith(".vert") else "ps_6_0"
             built = [pending / path.name for path in files]

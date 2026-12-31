@@ -248,6 +248,86 @@ public sealed class ClientUpdaterTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WindowsUpdateReopensTheGameAfterSuccessOrFailure(bool locked)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        string temp = Directory.CreateTempSubdirectory("plumbob-reopen-").FullName;
+        try
+        {
+            string root = Path.Combine(temp, "Plumbob Engine [test]");
+            WriteWindowsPayload(root, "old");
+            string stage = Path.Combine(root, ".plumbob-update-test");
+            string payload = Path.Combine(stage, "extracted", "Plumbob Engine");
+            WriteWindowsPayload(payload, "new");
+            string game = Path.Combine(root, "reopen.cmd");
+            File.WriteAllText(game, "@echo off\r\n>\"%~dp0reopened.tmp\" echo [%PLUMBOB_UPDATE_FAILURE%] %*\r\nren \"%~dp0reopened.tmp\" reopened.txt\r\n");
+
+            var target = ClientUpdater.ResolveInstallTarget(root) with { RelaunchPath = game };
+            var plan = new StagedUpdatePlan(target, stage, payload, ["--game", @"C:\The Sims\"]);
+            using (locked ? new FileStream(Path.Combine(root, "SDL3.dll"), FileMode.Open, FileAccess.Read, FileShare.None) : null)
+            {
+                using var helper = ClientUpdater.LaunchDetachedSwapAndRelaunch(plan, 0);
+                await helper.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(40));
+                Assert.Equal(!locked, helper.ExitCode == 0);
+            }
+
+            string marker = Path.Combine(root, "reopened.txt");
+            for (int i = 0; i < 50 && !File.Exists(marker); i++) await Task.Delay(100);
+            string output = File.ReadAllText(marker);
+            Assert.Equal(!locked, output.StartsWith("[]", StringComparison.Ordinal));
+            Assert.Contains("\"--game\" \"C:\\The Sims\\\\\"", output);
+            foreach (string file in new[] { "SimsSDL.exe", "SDL3.dll", "Shaders/sprite.vert.spv", "Packs/pack.json" })
+                Assert.Equal(locked ? "old" : "new", File.ReadAllText(Path.Combine(root, file)));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SweepRemovesAbandonedDownloadsButKeepsUnrestoredFiles()
+    {
+        string temp = Directory.CreateTempSubdirectory("plumbob-sweep-").FullName;
+        try
+        {
+            string abandoned = Path.Combine(temp, ".plumbob-update-abandoned");
+            string unrestored = Path.Combine(temp, ".plumbob-update-unrestored");
+            string current = Path.Combine(temp, ".plumbob-update-current");
+            Directory.CreateDirectory(Path.Combine(abandoned, "extracted"));
+            Directory.CreateDirectory(Path.Combine(unrestored, "previous"));
+            Directory.CreateDirectory(current);
+            DateTime old = DateTime.UtcNow.AddHours(-2);
+            foreach (string dir in new[] { abandoned, unrestored })
+            {
+                Directory.SetLastWriteTimeUtc(dir, old);
+                Directory.SetCreationTimeUtc(dir, old);
+            }
+
+            ClientUpdater.SweepStaleStaging(Path.Combine(temp, "data"), temp);
+
+            if (!OperatingSystem.IsLinux()) Assert.False(Directory.Exists(abandoned));
+            Assert.True(Directory.Exists(unrestored));
+            Assert.True(Directory.Exists(current));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void PreviousUpdateFailureIsReportedOnce()
+    {
+        Environment.SetEnvironmentVariable(ClientUpdater.FailureEnvVar, "Access denied.");
+        Assert.Equal("Access denied.", ClientUpdater.TakePreviousFailure());
+        Assert.Null(ClientUpdater.TakePreviousFailure());
+    }
+
     private static void WriteWindowsPayload(string root, string version)
     {
         Directory.CreateDirectory(Path.Combine(root, "Packs"));

@@ -1,0 +1,113 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+// Implementation of the GLSL mod() function, which is slightly different than Metal fmod()
+template<typename Tx, typename Ty>
+inline Tx mod(Tx x, Ty y)
+{
+    return x - y * floor(x / y);
+}
+
+struct Ambient
+{
+    float4 view;
+    float4 params;
+    float4 light;
+    float4 extent;
+    float4 lamp;
+    float4 contact;
+    float4 frame;
+    float4 sunLot;
+    float4 clouds;
+    float4 drift;
+    float4 weather;
+    float4 tone;
+    float4 lamps[64];
+    float4 skyExtra;
+    float4 shadowView;
+    float4 dynShadowBounds;
+    float4 voxShadowBounds;
+    float4 roofShadowBounds;
+    float4 casterZBounds;
+    float4 sceneryShadowView;
+    float4 previousView;
+};
+
+struct main0_out
+{
+    float4 color [[color(0)]];
+};
+
+static inline __attribute__((always_inline))
+float2 termShift(thread const float& s, constant Ambient& ambient)
+{
+    return mod(floor(ambient.view.xy + float2(0.5)), float2(s));
+}
+
+static inline __attribute__((always_inline))
+float2 termPixel(thread const float2& texel, thread const float& s, constant Ambient& ambient)
+{
+    float param = s;
+    return (texel * s) + termShift(param, ambient);
+}
+
+static inline __attribute__((always_inline))
+float4 surfaceKeyAt(thread const int2& texel, thread const float& s, constant Ambient& ambient, texture2d<float> depthMap, sampler depthMapSmplr, texture2d<float> simMaskMap, sampler simMaskMapSmplr, texture2d<float> liftMap, sampler liftMapSmplr)
+{
+    float2 param = float2(texel);
+    float param_1 = s;
+    int2 at = clamp(int2(floor(termPixel(param, param_1, ambient))), int2(0), max((int2(ambient.extent.xy) - int2(1)), int2(0)));
+    uint depth = uint(fast::min(depthMap.read(uint2(at), 0).x * 1048576.0, 1048575.0));
+    float _152;
+    if (int2(simMaskMap.get_width(), simMaskMap.get_height()).x > 1)
+    {
+        _152 = simMaskMap.read(uint2(at), 0).x;
+    }
+    else
+    {
+        _152 = 0.0;
+    }
+    float cover = _152;
+    float4 _169;
+    if (int2(liftMap.get_width(), liftMap.get_height()).x > 1)
+    {
+        _169 = liftMap.read(uint2(at), 0);
+    }
+    else
+    {
+        _169 = float4(0.0);
+    }
+    float4 snow = _169;
+    uint rest = (uint((cover * 127.0) + 0.5) + (131u * uint(fast::max(0.0, dot(snow, float4(1.0, 2.0, 4.0, 8.0)) + 16.0) * 50.0))) & 4095u;
+    return float4(uint4(depth, depth >> uint(8), (depth >> uint(16)) | (rest << uint(4)), rest >> uint(4)) & uint4(255u)) / float4(255.0);
+}
+
+static inline __attribute__((always_inline))
+float4 bytesToTarget(thread const float4& v)
+{
+    float3 c = floor((fast::clamp(v.xyz, float3(0.0), float3(1.0)) * 255.0) + float3(0.5)) / float3(255.0);
+    return float4(mix(c / float3(12.9200000762939453125), powr((c + float3(0.054999999701976776123046875)) / float3(1.05499994754791259765625), float3(2.400000095367431640625)), step(float3(0.040449999272823333740234375), c)), v.w);
+}
+
+fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<float> depthMap [[texture(0)]], texture2d<float> simMaskMap [[texture(1)]], texture2d<float> liftMap [[texture(2)]], sampler depthMapSmplr [[sampler(0)]], sampler simMaskMapSmplr [[sampler(1)]], sampler liftMapSmplr [[sampler(2)]], float4 gl_FragCoord [[position]])
+{
+    main0_out out = {};
+    float _236;
+    if (ambient.extent.w > 0.5)
+    {
+        _236 = ambient.extent.w;
+    }
+    else
+    {
+        _236 = 1.0;
+    }
+    int2 param = int2(gl_FragCoord.xy);
+    float param_1 = _236;
+    float4 param_2 = surfaceKeyAt(param, param_1, ambient, depthMap, depthMapSmplr, simMaskMap, simMaskMapSmplr, liftMap, liftMapSmplr);
+    out.color = bytesToTarget(param_2);
+    return out;
+}

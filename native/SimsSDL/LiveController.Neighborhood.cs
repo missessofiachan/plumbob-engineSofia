@@ -2066,6 +2066,13 @@ internal sealed partial class LiveController
         _updatePromptShownThisSession = true;
         _pendingUpdateRelease = null;
 
+        if (SimsSDL.Client.ClientUpdater.TakePreviousFailure() is { } failure)
+        {
+            AppLog.Warn($"Update to v{release.VersionText} did not install: {failure}");
+            OfferBrowserUpdateAfterFailure(release, failure);
+            return;
+        }
+
         var (_, currentDisplay) = SimsSDL.Client.ClientUpdater.GetCurrentVersion();
         var installTarget = SimsSDL.Client.ClientUpdater.ResolveInstallTarget();
         bool canInstallInPlace = installTarget.CanSelfUpdate && !string.IsNullOrEmpty(release.AssetUrl);

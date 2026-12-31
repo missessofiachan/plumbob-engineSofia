@@ -57,6 +57,24 @@ public sealed class IdleForInputPrimitiveTests
         Assert.Equal(XPerson.IdleForInputFlag, me.InputFlags);
     }
 
+    [Theory]
+    [InlineData(0x81e6bef9, 2, 100, true)]
+    [InlineData(0x81e6bef9, 1, 100, false)]
+    [InlineData(0x81e6bef9, 2, 50, false)]
+    [InlineData(0x865a6812, 2, 100, false)]
+    public void ALeavingSimTakesTheExitsRequestAtEqualPriority(uint owner, short greeted, int threshold, bool interrupts)
+    {
+        var (context, me, _) = PrimitiveTestWorld.Create([0]);
+        me[PersonData.Priority] = 100;
+        me[PersonData.GreetStatus] = greeted;
+        var exit = context.World.Add(new XObject(50, PrimitiveTestWorld.Definition(4)));
+        exit.TypeRecord = new TypeRecord(unchecked((int)owner));
+        me.ActionQueue[0] = new ActionQueueSlot { Owner = exit, Threshold = threshold };
+        me.ActionQueueEnd = 1;
+
+        Assert.Equal(interrupts, IdleForInputPrimitive.ShouldInterrupt(context.World, me));
+    }
+
     [Fact]
     public void ANonInterruptiblePersonCountsTheParameterDownAndThenClearsTheFlag()
     {

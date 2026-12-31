@@ -11,6 +11,7 @@ int nextLamp(inout uvec2 lamps) {
     return index;
 }
 
+#ifndef LAMP_STATIC_PASS
 float dynamicSimOccInterval(vec2 wp, vec2 wSize, float kMin, float kMax, float pad) {
     if (any(lessThan(wp, vec2(0.5))) || any(greaterThanEqual(wp, wSize - 0.5))) return 0.0;
     vec2 uv = wp / wSize;
@@ -55,6 +56,7 @@ void stepSimCone2(vec3 qMid, vec3 dQ, float pad, float rPx, vec2 sunPerp, float 
         simLaneLit.y = min(simLaneLit.y, 1.0 - occ1);
     }
 }
+#endif
 
 void stepHullCone4(
     vec3 qMid,
@@ -98,12 +100,6 @@ void stepHullCone4(
         float occ = evalHullInterval3D(qMid + offsets[i], halfStepQ, pad, kTop, oSize, halfH, topMarginHalf, sliceMax, lotSz, invVSize) * distFade;
         laneLit = mix(laneLit, min(laneLit, vec4(1.0 - occ)), equal(ivec4(0, 1, 2, 3), ivec4(i)));
     }
-}
-
-bool inCellPart(int part, vec2 localU) {
-    if (part == 0) return true;
-    vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
-    return dot(localU - 0.5, toward) >= 0.0;
 }
 
 float lampFoundationVis(vec3 here, vec3 lampLot, float topZ) {
@@ -249,6 +245,7 @@ int lampSampleMode(vec3 q, vec3 lampLot, bool isFire) {
     return q.z > lampLot.z - 0.50 ? 0 : 2;
 }
 
+#ifndef LAMP_KEPT_PASS
 float lampMarch(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, float isVertical, float nUp, vec2 horizN, bool isFire, float onSim) {
     vec3 origin = here + vec3(horizN * (0.16 * isVertical), 0.0);
     vec3 toReceiver = origin - lampLot;
@@ -300,8 +297,10 @@ float lampMarch(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, flo
 
     vec4 laneLit = vec4(1.0);
     vec2 simLaneLit = vec2(1.0);
-#ifdef AMBIENT_DEBUG
+#if defined(AMBIENT_DEBUG)
     const bool hasSimInLampRay = true;
+#elif defined(LAMP_STATIC_PASS)
+    const bool hasSimInLampRay = false;
 #else
     bool hasSimInLampRay = false;
     if (ambient.shadowView.w > 0.5 && ambient.dynShadowBounds.x <= ambient.dynShadowBounds.z) {
@@ -378,6 +377,7 @@ float lampMarch(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, flo
                             }
                         }
                     }
+#ifndef LAMP_STATIC_PASS
                     if (hasSimInLampRay && sampleMode == 1) {
                         float simLampGuard = onSim > 0.5 ? smoothstep(0.40, 0.65, dToReceiver) : 1.0;
                         if (simLampGuard > 0.01) {
@@ -385,9 +385,11 @@ float lampMarch(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, flo
                             stepSimCone2(lampLot + simRay * rMid, simRay * stepLen, 0.18, rSimPx, rayPerp, (onFlatFloor > 0.5 && onSim < 0.5 ? sourceFade : fade) * simLampGuard, wSize, simLaneLit);
                         }
                     }
+#endif
                     float maxLane = max(max(laneLit.x, laneLit.y), max(laneLit.z, laneLit.w));
                     float maxSim = max(simLaneLit.x, simLaneLit.y);
                     if (min(maxLane, maxSim) <= 0.008) return 0.0;
+#ifndef LAMP_STATIC_PASS
                 } else if (sampleMode == 1 && (onSim < 0.5 || dToReceiver > 0.45)) {
                     float penZ = 0.08 + 0.11 * dToReceiver;
                     vec4 tops = (0.5 - textureGather(heightMap, texel / gridSize)) * HEIGHT_RANGE;
@@ -415,6 +417,7 @@ float lampMarch(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, flo
                     float occ = max(coreColumn * seen.x, shell);
                     lit = min(lit, 1.0 - occ * fade);
                     if (lit <= 0.01) return 0.0;
+#endif
                 }
             }
         }
@@ -427,3 +430,60 @@ float lampMarch(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, flo
     }
     return lit;
 }
+#endif
+
+#ifdef LAMP_LIGHT_PASS
+// The Sim half of lampMarch, for lamps whose walls and furniture are already known.
+float lampSimVis(vec3 here, vec3 snowOffset, vec3 lampLot, float onFlatFloor, float isVertical, float nUp, vec2 horizN, bool isFire, float onSim) {
+    if (ambient.shadowView.w <= 0.5 || ambient.dynShadowBounds.x > ambient.dynShadowBounds.z) return 1.0;
+    vec3 origin = here + vec3(horizN * (0.16 * isVertical), 0.0);
+    float wScale = max(ambient.shadowView.z, 0.5);
+    vec2 wpA = ambient.shadowView.xy + sceneOf(lampLot) * ambient.shadowView.z;
+    vec2 wpB = ambient.shadowView.xy + sceneOf(origin) * ambient.shadowView.z;
+    float padS = 2.6 * wScale + 4.0;
+    if (any(lessThan(max(wpA, wpB) + padS, ambient.dynShadowBounds.xy)) || any(greaterThan(min(wpA, wpB) - padS, ambient.dynShadowBounds.zw))) return 1.0;
+
+    vec3 toReceiver = origin - lampLot;
+    float dist3D = length(toReceiver);
+    float horizTop = smoothstep(0.75, 0.92, nUp) * step(origin.z + 0.20, lampLot.z);
+    float receiverClear = mix(mix(0.48, 0.14, max(isVertical, horizTop)), 0.08, onFlatFloor);
+    receiverClear = mix(receiverClear, 0.58, onSim);
+    float rStart = isFire ? 0.52 : 0.46;
+    float rEnd = dist3D - receiverClear;
+    if (rEnd <= rStart + 0.03) return 1.0;
+
+    vec3 outDir = toReceiver / dist3D;
+    vec3 simRay = (toReceiver - snowOffset) / dist3D;
+    vec2 wSize = vec2(textureSize(worldDepthMap, 0));
+    vec2 rayProj = vec2(32.0 * (outDir.x - outDir.y), 16.0 * (outDir.x + outDir.y) - 40.0 * outDir.z);
+    float projLen = length(rayProj);
+    vec2 rayDirPx = projLen > 1e-3 ? rayProj / projLen : vec2(1.0, 0.0);
+    vec2 rayPerp = vec2(-rayDirPx.y, rayDirPx.x);
+    float drBase = clamp(1.50 / max(projLen, 20.0), 0.052, 0.072);
+    float farAccel = max(0.0, (rEnd - rStart - float(LAMP_MARCH_STEPS) * drBase) / (0.5 * float(LAMP_MARCH_STEPS * (LAMP_MARCH_STEPS - 1))));
+    vec2 gridSize = vec2(textureSize(heightMap, 0));
+    vec2 lanes = vec2(1.0);
+    float r = rStart;
+    for (int i = 0; i < LAMP_MARCH_STEPS && r < rEnd; i++) {
+        float rNext = min(r + drBase + farAccel * float(i), rEnd);
+        float stepLen = rNext - r;
+        if (stepLen <= 1e-4) break;
+        float rMid = r + 0.5 * stepLen;
+        r = rNext;
+        vec3 q = lampLot + outDir * rMid;
+        vec2 texel = (q.xy + ambient.frame.w) * ambient.frame.z;
+        if (lampSampleMode(q, lampLot, isFire) != 1 || any(lessThan(texel, vec2(1.0))) || any(greaterThan(texel, gridSize - 1.0))) continue;
+        float dToReceiver = max(rEnd - rMid, 0.0);
+        float guard = onSim > 0.5 ? smoothstep(0.40, 0.65, dToReceiver) : 1.0;
+        if (guard <= 0.01) continue;
+        float fade = smoothstep(0.0, 0.18, rMid - rStart);
+        if (!isFire) fade *= smoothstep(0.42, 0.72, length(q.xy - lampLot.xy));
+        if (onFlatFloor <= 0.5 || onSim >= 0.5) fade *= smoothstep(0.0, max(0.16, stepLen * 1.50), dToReceiver);
+        float coneFrac = clamp(dToReceiver / max(dist3D, 0.35), 0.0, 1.0);
+        float radius = clamp(0.35 + (isFire ? 2.40 : 1.75) * coneFrac, 0.35, 2.40) * wScale;
+        stepSimCone2(lampLot + simRay * rMid, simRay * stepLen, 0.18, radius, rayPerp, fade * guard, wSize, lanes);
+        if (max(lanes.x, lanes.y) <= 0.008) return 0.0;
+    }
+    return 0.5 * (lanes.x + lanes.y);
+}
+#endif

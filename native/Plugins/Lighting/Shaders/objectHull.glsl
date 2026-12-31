@@ -3,7 +3,7 @@ int voxelAoRows(ivec2 oSize) {
     return max(1, (oSize.y - oSize.x - 256) / (512 + aoSize));
 }
 
-#if defined(SUN_SHADOW_PASS) || defined(AMBIENT_PASS)
+#if (defined(SUN_SHADOW_PASS) || defined(AMBIENT_PASS)) && !defined(LAMP_KEPT_PASS)
 ivec2 voxelCell(vec2 xy, int size) {
     return clamp(ivec2(floor(xy * 8.0)), ivec2(0), ivec2(size - 1));
 }

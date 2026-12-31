@@ -20,7 +20,15 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
     private object? Sharp(ObjectEntry entry, ushort id)
     {
         var stage = LiveYouth?.Invoke(entry.Guid) ?? YouthStage.Child;
-        if ((!SharpPortraits && stage == YouthStage.Child) || HeadMeshes is null) return null;
+        return !SharpPortraits && stage == YouthStage.Child ? null : Drawn(entry, id, stage);
+    }
+
+    private object? Drawn(ObjectEntry entry, ushort id) =>
+        Drawn(entry, id, LiveYouth?.Invoke(entry.Guid) ?? YouthStage.Child);
+
+    private object? Drawn(ObjectEntry entry, ushort id, YouthStage stage)
+    {
+        if (HeadMeshes is null) return null;
         var key = (entry.File, id, stage, SharpPortraits);
         if (sharp.TryGetValue(key, out var cached)) return cached;
         if (sharp.Count > 512) sharp.Clear();
@@ -29,7 +37,8 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
         {
             if (HeadMeshes(entry) is { Count: > 0 } meshes)
             {
-                var sheet = id == 2003 ? SimPortrait.SharpRelationshipFaces(meshes) : SimPortrait.SharpFaces(meshes);
+                var sheet = !SharpPortraits ? SimPortrait.Faces(meshes, id == 2003)
+                    : id == 2003 ? SimPortrait.SharpRelationshipFaces(meshes) : SimPortrait.SharpFaces(meshes);
                 if (StoreRawBmpBytes(sheet, id == 2003 ? 5 : 3, 1) is { } plain)
                 {
                     var reference = System.Text.Json.JsonSerializer.SerializeToElement(plain);
@@ -38,7 +47,7 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
                         file = reference.GetProperty("file").GetString(),
                         columns = reference.GetProperty("columns").GetInt32(),
                         rows = 1,
-                        scale = SimPortrait.SharpScale,
+                        scale = SharpPortraits ? SimPortrait.SharpScale : 1,
                     };
                 }
             }
@@ -47,6 +56,19 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
         {
         }
         return sharp[key] = result;
+    }
+
+    private byte[]? DrawnFaces(ObjectEntry? entry, bool relationship)
+    {
+        if (entry is null) return null;
+        try
+        {
+            return HeadMeshes?.Invoke(entry) is { Count: > 0 } meshes ? SimPortrait.Faces(meshes, relationship) : null;
+        }
+        catch (Exception error) when (error is InvalidDataException or ResourceFormatException or ArgumentException or IOException)
+        {
+            return null;
+        }
     }
 
     public object? SharpPortrait(SimulationWorld world, XPerson person)
@@ -76,7 +98,7 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
         [9005] = "Other/TragedyMask.bmp",
     };
 
-    private readonly Dictionary<(IffFile File, ushort Id), object?> stored = new();
+    private readonly Dictionary<(IffFile File, ushort Id, int Columns, int Rows), object?> stored = new();
     private readonly Dictionary<string, object?> storedCustom = new(StringComparer.Ordinal);
     private bool uiGraphicsInitialized;
     private string? uiGraphicsRoot;
@@ -101,7 +123,8 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
         if (registry.Find(guid) is not { } entry) return null;
         return Store(entry.File, 2002, 3)
             ?? Store(entry.File, 2006, 1)
-            ?? Store(entry.File, 2005, 1);
+            ?? Store(entry.File, 2005, 1)
+            ?? Drawn(entry, 2002);
     }
 
     public (string File, int Columns, int Rows)? PortraitFile(uint guid)
@@ -115,7 +138,7 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
             : null;
     }
 
-    public object? NeighborPortrait(uint guid) => registry.Find(guid) is { } entry ? Sharp(entry, 2003) ?? Store(entry.File, 2003, 5) : null;
+    public object? NeighborPortrait(uint guid) => registry.Find(guid) is { } entry ? Sharp(entry, 2003) ?? Store(entry.File, 2003, 5) ?? Drawn(entry, 2003) : null;
 
     public object? Icon(SimulationWorld world, XObject? owner)
     {
@@ -293,12 +316,10 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
         else if (command.Equals("rel", StringComparison.OrdinalIgnoreCase))
         {
             // BMP_ 2003 frame 2 (of 5) is the neutral relationship portrait.
-            IffFile? charFile = null;
-            if (TryParseUint(arg, out var relGuid) && relGuid != 0 && registry.Find(relGuid) is { } relEntry)
-                charFile = relEntry.File;
-            charFile ??= (record.Icon?.TypeRecord?.BehaviorScope as BehaviorScope)?.Private;
-            if (charFile?.Find(Bmp, 2003) is { } chunk)
-                result = StoreCroppedHorizontalFrame(chunk.Data.ToArray(), 2, 5, compositeOnThumbTemplate: false);
+            var relEntry = TryParseUint(arg, out var relGuid) && relGuid != 0 ? registry.Find(relGuid) : null;
+            var charFile = relEntry?.File ?? (record.Icon?.TypeRecord?.BehaviorScope as BehaviorScope)?.Private;
+            if ((charFile?.Find(Bmp, 2003)?.Data.ToArray() ?? DrawnFaces(relEntry, relationship: true)) is { } faces)
+                result = StoreCroppedHorizontalFrame(faces, 2, 5, compositeOnThumbTemplate: false);
         }
         else if (command.Equals("job", StringComparison.OrdinalIgnoreCase) && int.TryParse(arg, NumberStyles.Integer, CultureInfo.InvariantCulture, out var jobIndex) && jobIndex >= 1)
         {
@@ -335,8 +356,7 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
         var scopeFile = (iconObj.TypeRecord?.BehaviorScope as BehaviorScope)?.Private;
         if (iconObj is XPerson)
         {
-            var entryFile = guid != 0 ? registry.Find(guid)?.File : null;
-            return ResolvePersonDialogThumbnail(entryFile, scopeFile);
+            return ResolvePersonDialogThumbnail(scopeFile, guid != 0 ? registry.Find(guid) : null);
         }
 
         if (guid != 0 && registry.Find(guid) is { } objEntry)
@@ -378,9 +398,9 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
         if (storedCustom.TryGetValue(cacheKey, out var cached)) return cached;
 
         object? result = null;
-        if (entry.Scan == ObjectScan.People || entry.File.Find(Bmp, 2002) is not null)
+        if (entry.Scan == ObjectScan.People || entry.Definition[ObjdField.Type] == XPerson.PersonType)
         {
-            result = ResolvePersonDialogThumbnail(entry.File, null);
+            result = ResolvePersonDialogThumbnail(entry.File, entry);
         }
         else
         {
@@ -403,9 +423,9 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
         return storedCustom[cacheKey] = result;
     }
 
-    private object? ResolvePersonDialogThumbnail(IffFile? primaryFile, IffFile? secondaryFile)
+    private object? ResolvePersonDialogThumbnail(IffFile? fallbackFile, ObjectEntry? entry)
     {
-        IffChunk? FindPersonBmp(ushort id) => primaryFile?.Find(Bmp, id) ?? secondaryFile?.Find(Bmp, id);
+        IffChunk? FindPersonBmp(ushort id) => entry?.File.Find(Bmp, id) ?? fallbackFile?.Find(Bmp, id);
 
         if (FindPersonBmp(2002) is { } faceChunk)
             return StorePersonDialogThumbnail(faceChunk.Data.ToArray(), keyCornerColor: false);
@@ -413,6 +433,8 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
             return StorePersonDialogThumbnail(largeSpeechChunk.Data.ToArray(), keyCornerColor: true);
         if (FindPersonBmp(2005) is { } mediumSpeechChunk)
             return StorePersonDialogThumbnail(mediumSpeechChunk.Data.ToArray(), keyCornerColor: true);
+        if (DrawnFaces(entry, relationship: false) is { } drawnFaces)
+            return StorePersonDialogThumbnail(drawnFaces, keyCornerColor: false);
         if (ReadUiGraphicsBitmapById(107) is { } unknownFaceBytes)
             return StorePersonDialogThumbnail(unknownFaceBytes, keyCornerColor: false);
         return null;
@@ -612,7 +634,7 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
 
     private object? StoreSpriteFrame(IffFile file, ushort id)
     {
-        if (stored.TryGetValue((file, id), out var cached) && cached is not null) return cached;
+        if (stored.TryGetValue((file, id, 1, 1), out var cached) && cached is not null) return cached;
         var chunk = file.Find(Spr2, id) ?? file.Find(Spr, id);
         if (chunk is null) return null;
         try
@@ -664,7 +686,7 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
                     rgba[at + 3] = 255;
                 }
             }
-            return stored[(file, id)] = StoreRawBmpBytes(BitmapCodec.Write(width, height, rgba), 1, 1);
+            return stored[(file, id, 1, 1)] = StoreRawBmpBytes(BitmapCodec.Write(width, height, rgba), 1, 1);
         }
         catch (Exception)
         {
@@ -810,13 +832,13 @@ internal sealed class PanelImages(string directory, ObjectRegistry registry)
     private object? Store(IffFile file, ushort id, int columns, int rows)
     {
         if (id == 0) return null;
-        if (stored.TryGetValue((file, id), out var cached)) return cached;
+        if (stored.TryGetValue((file, id, columns, rows), out var cached)) return cached;
         object? result = null;
         if (file.Find(Bmp, id) is { } chunk)
         {
             result = StoreRawBmpBytes(chunk.Data.ToArray(), columns, rows);
         }
-        return stored[(file, id)] = result;
+        return stored[(file, id, columns, rows)] = result;
     }
 
     private object? StoreRawBmpBytes(byte[] data, int columns, int rows)

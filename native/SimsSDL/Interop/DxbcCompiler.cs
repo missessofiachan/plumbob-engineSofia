@@ -52,19 +52,23 @@ internal static unsafe partial class DxbcCompiler
 
     internal static int CompileDirectory(string input, string output)
     {
-        try
+        var failures = new List<string>();
+        foreach (string file in Directory.EnumerateFiles(input, "*.hlsl"))
         {
-            foreach (string file in Directory.EnumerateFiles(input, "*.hlsl"))
+            string name = Path.GetFileNameWithoutExtension(file);
+            try
             {
-                string name = Path.GetFileNameWithoutExtension(file);
                 Compile(name, File.ReadAllText(file), Path.Combine(output, name + ".dxbc"));
             }
+            catch (Exception ex)
+            {
+                failures.Add(ex.Message);
+            }
+        }
+        if (failures.Count == 0)
             return 0;
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine(ex.Message);
-            return 1;
-        }
+        // The Windows client has no console, so the build script prints this file.
+        File.WriteAllLines(Path.Combine(output, "errors.txt"), failures);
+        return 1;
     }
 }

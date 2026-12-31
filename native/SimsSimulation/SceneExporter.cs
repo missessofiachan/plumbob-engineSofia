@@ -855,7 +855,7 @@ internal static partial class SceneExporter
             var image = images[i];
             if (image.Direction == wanted && image.Zoom == zoom) return image;
         }
-        return null;
+        return (direction & 1) != 0 ? SelectedImage(group, direction & 6, cameraOrientation, zoom) : null;
     }
 
     internal static bool FrameHasPixels(int width, int height) => width > 0 && height > 0;

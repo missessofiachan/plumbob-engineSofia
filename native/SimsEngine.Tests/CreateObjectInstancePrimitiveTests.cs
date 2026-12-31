@@ -119,7 +119,7 @@ public sealed class CreateObjectInstancePrimitiveTests
 
         var created = world.Objects[7];
         Assert.Equal((short)7, context.Frame.StackObject);
-        Assert.Equal((short)5, created[ObjectData.Direction]);
+        Assert.Equal((short)4, created[ObjectData.Direction]);
         Assert.Equal((short)0, context.Me.Slots[0]);
         Assert.Equal(created.ClockManagerIndex, context.Me.Slots[1]);
         Assert.Equal(context.Me.ClockManagerIndex, created[ObjectData.ContainerId]);

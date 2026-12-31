@@ -5,7 +5,7 @@
 #   tools/package_release.command [VERSION]
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-version="${1:-0.12.0}"
+version="${1:-0.12.2}"
 build="$(date +%Y%m%d%H%M)"
 dist="$root/dist"
 target_app="$dist/Plumbob Engine.app"
@@ -79,56 +79,22 @@ sdl_real="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$
 cp -f "$sdl_real" "$app/Contents/Frameworks/libSDL3.0.dylib"
 chmod 755 "$app/Contents/Frameworks/libSDL3.0.dylib"
 
-if command -v install_name_tool >/dev/null 2>&1; then
-  install_name_tool -id "@rpath/libSDL3.0.dylib" "$app/Contents/Frameworks/libSDL3.0.dylib"
-elif command -v llvm-install-name-tool >/dev/null 2>&1; then
-  llvm-install-name-tool -id "@rpath/libSDL3.0.dylib" "$app/Contents/Frameworks/libSDL3.0.dylib"
-elif command -v llvm-install-name-tool-18 >/dev/null 2>&1; then
-  llvm-install-name-tool-18 -id "@rpath/libSDL3.0.dylib" "$app/Contents/Frameworks/libSDL3.0.dylib"
-else
-  echo "error: neither install_name_tool nor llvm-install-name-tool found" >&2
-  exit 1
-fi
-
-if command -v codesign >/dev/null 2>&1; then
-  codesign --force --deep --sign - "$app"
-elif command -v rcodesign >/dev/null 2>&1; then
-  rcodesign sign "$app"
-else
-  echo "error: neither codesign nor rcodesign found" >&2
-  exit 1
-fi
+install_name_tool -id "@rpath/libSDL3.0.dylib" "$app/Contents/Frameworks/libSDL3.0.dylib"
+codesign --force --deep --sign - "$app"
 
 game_args=(--platform macos)
 if [[ -d "$root/runtime/game" ]]; then game_args+=(--game "$root/runtime/game"); fi
 if [[ -n "${SIMS_GAME_DIR:-}" ]]; then game_args+=(--game "$SIMS_GAME_DIR"); fi
 python3 "$root/tools/checks/check_release_bundle.py" "$app" "${game_args[@]}"
+zip_name="Plumbob-Engine-macOS-arm64.zip"
+ditto -c -k --sequesterRsrc --keepParent "$app" "$work/$zip_name"
+mkdir "$work/unpacked"
+ditto -x -k "$work/$zip_name" "$work/unpacked"
+codesign --verify --deep --strict --verbose=1 "$work/unpacked/Plumbob Engine.app"
+
 if [[ -e "$target_app" ]]; then mv "$target_app" "$work/previous-Plumbob Engine.app"; fi
 mv "$app" "$target_app"
-zip_path="$dist/Plumbob-Engine-macOS-arm64.zip"
-rm -f "$zip_path"
-if command -v ditto >/dev/null 2>&1; then
-  ditto -c -k --sequesterRsrc --keepParent "$target_app" "$zip_path"
-else
-  python3 - "$target_app" "$zip_path" <<'EOF'
-import pathlib, sys, zipfile
-
-bundle = pathlib.Path(sys.argv[1]).resolve()
-zip_path = pathlib.Path(sys.argv[2]).resolve()
-parent = bundle.parent
-
-with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-    for item in sorted(bundle.rglob("*")):
-        rel = item.relative_to(parent).as_posix()
-        if item.is_dir():
-            continue
-        info = zipfile.ZipInfo.from_file(item, arcname=rel)
-        mode = item.stat().st_mode & 0o777
-        if item.name == "SimsSDL" or item.suffix == ".dylib":
-            mode = 0o755
-        info.external_attr = (0o100000 | mode) << 16
-        zf.writestr(info, item.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
-EOF
-fi
+zip_path="$dist/$zip_name"
+mv -f "$work/$zip_name" "$zip_path"
 rm -rf "$work"
 echo "Built $target_app and $zip_path"

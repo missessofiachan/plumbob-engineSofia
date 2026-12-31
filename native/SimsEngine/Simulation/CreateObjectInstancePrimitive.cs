@@ -202,7 +202,7 @@ public static class CreateObjectInstancePrimitive
 
         if (inMyHand)
         {
-            created[ObjectData.Direction] = (short)(me[ObjectData.Direction] & 7);
+            created[ObjectData.Direction] = (short)(me[ObjectData.Direction] & (created is XPerson ? 7 : 6));
         }
         else if ((flags & 0x20) != 0 && tableStackObject is not null)
         {

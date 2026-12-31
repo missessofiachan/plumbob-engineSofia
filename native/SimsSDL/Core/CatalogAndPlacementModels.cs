@@ -657,6 +657,8 @@ public sealed record PlacementPreview
 
 public static class PlacementTooltip
 {
+    public const int MaximumTextWidth = 360;
+
     public static double Delay(bool quickTips) => quickTips ? 0.0 : 0.750;
 
     public static double? Progress(ref double? startedAt, bool quickTips, double? now = null)
@@ -738,7 +740,9 @@ public static class PlacementTooltip
             throw new ContentError("Tooltip text exceeds size limits");
 
         string normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\r", "\n", StringComparison.Ordinal);
-        string[] lines = normalized.Split('\n');
+        string[] lines = normalized.Split('\n')
+            .SelectMany(line => font.TextWidth(line) > MaximumTextWidth ? font.WrappedLines(line, MaximumTextWidth) : [line])
+            .ToArray();
         if (lines.Length > 512)
             throw new ContentError("Tooltip text has too many lines");
 

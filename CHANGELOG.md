@@ -2,6 +2,28 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.12.2] - 2026-12-31
+
+### Fixes
+
+- **The paper girl goes home.** If something blocked the spot where she drops the paper, she could stay on the lot for good. She now leaves as usual.
+- **No more upside-down face on the phone.** Friends without a saved portrait, such as some Sims you meet Downtown, now show their own face when you call or invite them.
+- Star awards stay visible while a Sim carries them home, and the award message shows the whole trophy.
+- Long item descriptions in the inventory wrap into a tidy box instead of running across the screen.
+- On Windows, the updater keeps trying when a file is briefly in use. If an update still can't be installed, the game reopens on your current version and tells you why.
+
+## [0.12.1] - 2026-12-31
+
+### Performance
+
+- **Enhanced Lighting runs faster.** Shadows from the house and its furniture are kept between frames, and only moving Sims are redrawn. Large lots, houses with many lamps and older Macs should benefit most.
+- Zooming and switching lamps cause less stutter with Enhanced Lighting on.
+- Carrying, placing and moving furniture relights only the area around it.
+
+### Fixes
+
+- Fixed the Mac download being reported as damaged by macOS. You still need to choose **Open Anyway** the first time you open it.
+
 ## [0.12.0] - 2026-12-31
 
 ### Living

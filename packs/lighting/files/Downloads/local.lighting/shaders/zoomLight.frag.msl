@@ -1,0 +1,79 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+// Implementation of the GLSL mod() function, which is slightly different than Metal fmod()
+template<typename Tx, typename Ty>
+inline Tx mod(Tx x, Ty y)
+{
+    return x - y * floor(x / y);
+}
+
+struct Ambient
+{
+    float4 view;
+    float4 params;
+    float4 light;
+    float4 extent;
+    float4 lamp;
+    float4 contact;
+    float4 frame;
+    float4 sunLot;
+    float4 clouds;
+    float4 drift;
+    float4 weather;
+    float4 tone;
+    float4 lamps[64];
+    float4 skyExtra;
+    float4 shadowView;
+    float4 dynShadowBounds;
+    float4 voxShadowBounds;
+    float4 roofShadowBounds;
+    float4 casterZBounds;
+    float4 sceneryShadowView;
+    float4 previousView;
+};
+
+struct main0_out
+{
+    float4 color [[color(0)]];
+};
+
+static inline __attribute__((always_inline))
+float2 termShift(thread const float& s, constant Ambient& ambient)
+{
+    return mod(floor(ambient.view.xy + float2(0.5)), float2(s));
+}
+
+static inline __attribute__((always_inline))
+float2 termPixel(thread const float2& texel, thread const float& s, constant Ambient& ambient)
+{
+    float param = s;
+    return (texel * s) + termShift(param, ambient);
+}
+
+fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<float> previousLightMap [[texture(0)]], texture2d<float> previousTermMap [[texture(1)]], sampler previousLightMapSmplr [[sampler(0)]], sampler previousTermMapSmplr [[sampler(1)]], float4 gl_FragCoord [[position]])
+{
+    main0_out out = {};
+    float _58;
+    if (ambient.extent.w > 0.5)
+    {
+        _58 = ambient.extent.w;
+    }
+    else
+    {
+        _58 = 1.0;
+    }
+    float s = _58;
+    float2 limit = fast::max(ambient.extent.xy - float2(1.0), float2(0.0));
+    float2 param = floor(gl_FragCoord.xy);
+    float param_1 = s;
+    float2 pixel = fast::clamp(floor(termPixel(param, param_1, ambient)), float2(0.0), limit) + float2(0.5);
+    float2 scene = (pixel - ambient.view.xy) / float2(ambient.view.z);
+    float2 previous = fast::clamp((scene * ambient.previousView.z) + ambient.previousView.xy, float2(0.5), limit + float2(0.5));
+    out.color = float4(previousLightMap.read(uint2(int2(previous)), 0).xyz, previousTermMap.sample(previousTermMapSmplr, (previous / ambient.extent.xy), level(0.0)).w);
+    return out;
+}

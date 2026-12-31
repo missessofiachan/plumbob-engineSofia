@@ -55,6 +55,9 @@ public static class ClientUpdater
     public const string VersionOverrideEnvVar = "PLUMBOB_CLIENT_VERSION_OVERRIDE";
     public const string SkipSwapRelaunchEnvVar = "PLUMBOB_UPDATE_SKIP_SWAP_RELAUNCH";
 
+    internal const string FailureEnvVar = "PLUMBOB_UPDATE_FAILURE";
+    private const string WindowsStagePrefix = ".plumbob-update-";
+
     private const long MaxDownloadBytes = 1024L * 1024 * 1024;
     private const long MaxExtractedBytes = 2048L * 1024 * 1024;
     private static readonly TimeSpan CheckCooldown = TimeSpan.FromMinutes(15);
@@ -127,7 +130,7 @@ public static class ClientUpdater
             return (parsed, display);
         }
 
-        return (new Version(0, 12, 0, 0), "0.12.0");
+        return (new Version(0, 12, 2, 0), "0.12.2");
     }
 
     public static bool TryParseReleaseVersion(string? raw, out Version version, out string displayText)
@@ -656,7 +659,7 @@ public static class ClientUpdater
         }
 
         string stageDir = OperatingSystem.IsWindows() && target.Kind == UpdateInstallKind.PortableDirectory
-            ? Path.Combine(target.TargetRoot, $".plumbob-update-{Guid.NewGuid():N}")
+            ? Path.Combine(target.TargetRoot, $"{WindowsStagePrefix}{Guid.NewGuid():N}")
             : Path.Combine(dataRoot, "runtime", "updates", $"stage-{Guid.NewGuid():N}");
         Directory.CreateDirectory(stageDir);
         string? sameVolumeAppStage = null;
@@ -745,22 +748,37 @@ public static class ClientUpdater
         return LaunchPosixSwapScript(plan, waitForPid, relaunch);
     }
 
-    public static void SweepStaleStaging(string dataRoot)
+    internal static string? TakePreviousFailure()
+    {
+        string? reason = Environment.GetEnvironmentVariable(FailureEnvVar);
+        Environment.SetEnvironmentVariable(FailureEnvVar, null);
+        return string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+    }
+
+    public static void SweepStaleStaging(string dataRoot, string? installRoot = null)
+    {
+        SweepStaleDirectories(Path.Combine(dataRoot, "runtime", "updates"), "stage-*", static _ => true);
+        SweepStaleDirectories(
+            installRoot ?? AppContext.BaseDirectory,
+            $"{WindowsStagePrefix}*",
+            static dir => !Directory.Exists(Path.Combine(dir, "previous")));
+    }
+
+    private static void SweepStaleDirectories(string updatesRoot, string pattern, Func<string, bool> canDelete)
     {
         try
         {
-            string updatesRoot = Path.Combine(dataRoot, "runtime", "updates");
             if (!Directory.Exists(updatesRoot))
             {
                 return;
             }
 
             DateTime cutoffUtc = DateTime.UtcNow.AddHours(-1);
-            foreach (string dir in Directory.EnumerateDirectories(updatesRoot, "stage-*"))
+            foreach (string dir in Directory.EnumerateDirectories(updatesRoot, pattern))
             {
                 try
                 {
-                    if (Directory.GetCreationTimeUtc(dir) < cutoffUtc)
+                    if (Directory.GetCreationTimeUtc(dir) < cutoffUtc && canDelete(dir))
                     {
                         Directory.Delete(dir, recursive: true);
                     }
@@ -1261,13 +1279,24 @@ public static class ClientUpdater
                     try {
                         $Item.MoveTo($Destination)
                         break
-                    } catch [System.IO.IOException] {
+                    } catch [System.IO.IOException], [System.UnauthorizedAccessException] {
                         if ($attempt -ge 24) { throw }
                         Start-Sleep -Milliseconds 250
                     }
                 }
                 if (!$Rollback) { $undo.Push(@($Item, $original)) }
             }
+            function Start-Game {
+                if ($Relaunch -ne '1') { return }
+                $start = New-Object System.Diagnostics.ProcessStartInfo $RelaunchExe
+                $start.UseShellExecute = $false
+                $start.WorkingDirectory = $TargetDir
+                $start.Arguments = @($PassArgs | Where-Object { $_ } | ForEach-Object {
+                    '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+                }) -join ' '
+                [void][System.Diagnostics.Process]::Start($start)
+            }
+            $running = $null
             try {
                 if ($WaitPid -gt 0) {
                     $running = Get-Process -Id $WaitPid -ErrorAction SilentlyContinue
@@ -1291,7 +1320,7 @@ public static class ClientUpdater
                     Move-UpdateItem $item $dest
                 }
             } catch {
-                $failure = $_.Exception.Message
+                $failure = $_.Exception.GetBaseException().Message
                 $restored = $true
                 while ($undo.Count) {
                     $entry = $undo.Pop()
@@ -1300,18 +1329,16 @@ public static class ClientUpdater
                 }
                 if ($restored) { Remove-Item -LiteralPath $StageDir -Recurse -Force -ErrorAction SilentlyContinue }
                 if ($env:PLUMBOB_UPDATE_LOG) {
-                    Add-Content -LiteralPath $env:PLUMBOB_UPDATE_LOG -Encoding UTF8 -Value "[ERROR] Windows update failed: $failure (restored=$restored, stage=$StageDir)"
+                    Add-Content -LiteralPath $env:PLUMBOB_UPDATE_LOG -Encoding UTF8 -Value "[ERROR] Windows update failed: $failure (restored=$restored, stage=$StageDir)" -ErrorAction SilentlyContinue
+                }
+                if ($restored -and (!$running -or $running.HasExited)) {
+                    $env:PLUMBOB_UPDATE_FAILURE = $failure
+                    Start-Game
                 }
                 throw
             }
             Remove-Item -LiteralPath $StageDir -Recurse -Force -ErrorAction SilentlyContinue
-            if ($Relaunch -eq '1') {
-                if ($PassArgs -and $PassArgs.Count -gt 0) {
-                    Start-Process -FilePath $RelaunchExe -WorkingDirectory $TargetDir -ArgumentList $PassArgs
-                } else {
-                    Start-Process -FilePath $RelaunchExe -WorkingDirectory $TargetDir
-                }
-            }
+            Start-Game
             """;
 
         File.WriteAllText(scriptPath, psBody, new UTF8Encoding(false));
@@ -1322,6 +1349,7 @@ public static class ClientUpdater
             WorkingDirectory = Path.GetTempPath(),
         };
         psi.Environment["PLUMBOB_UPDATE_LOG"] = AppLog.CurrentLogPath;
+        psi.Environment.Remove(FailureEnvVar);
         psi.ArgumentList.Add("-NoProfile");
         psi.ArgumentList.Add("-NonInteractive");
         psi.ArgumentList.Add("-ExecutionPolicy");

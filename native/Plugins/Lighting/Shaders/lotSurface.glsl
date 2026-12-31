@@ -330,3 +330,9 @@ vec2 lotSource(vec2 camera) {
          : orientation == 2 ? size - camera
          : orientation == 3 ? vec2(size.x - camera.y, camera.x) : camera;
 }
+
+bool inCellPart(int part, vec2 localU) {
+    if (part == 0) return true;
+    vec2 toward = part == 1 ? vec2(1.0, -1.0) : part == 2 ? vec2(-1.0, 1.0) : part == 3 ? vec2(-1.0) : vec2(1.0);
+    return dot(localU - 0.5, toward) >= 0.0;
+}

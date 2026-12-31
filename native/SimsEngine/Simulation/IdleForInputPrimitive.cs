@@ -5,6 +5,9 @@ public static class IdleForInputPrimitive
     private const int QueueMask = 7;
     private const int BusyFlag = 2;
 
+    private const int LotExit = unchecked((int)0x81e6bef9);
+    private const short Leaving = 2;
+
     private const float Floor = -99f;
 
     public static PrimitiveResult Execute(in TreeContext context, ReadOnlySpan<byte> operand)
@@ -101,8 +104,13 @@ public static class IdleForInputPrimitive
     private static bool QueueInterrupts(XPerson me)
     {
         var slot = me.ActionQueue[me.ActionQueueCurrent & QueueMask];
-        return me[PersonData.Priority] < slot.Threshold || (slot.Flags & BusyFlag) != 0;
+        return me[PersonData.Priority] < slot.Threshold || (slot.Flags & BusyFlag) != 0 || WaitsForExit(me, slot);
     }
+
+    // The paper carrier's script keeps priority 100 when its drop spot is blocked, which ties with the exit's request.
+    private static bool WaitsForExit(XPerson me, ActionQueueSlot slot) =>
+        me[PersonData.GreetStatus] == Leaving && me.CurrentActionRecord?.Owner is null &&
+        slot.Owner?.TypeRecord?.Key == LotExit && slot.Threshold >= me[PersonData.Priority];
 
     private static bool QueueHasAction(XPerson me, StackFrame frame)
     {
