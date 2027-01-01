@@ -1,3 +1,13 @@
+## Sofia Changes
+
+Changes specific to this fork (`plumbob-engineSofia`):
+
+- **Discord Rich Presence** — Custom `Sofia.Discord` RPC showing active Sim details, family funds, current mode/district, plumbob mood, and elapsed time (upstream Discord RPC is disabled). Includes asset generation tools under `tools/discord-assets/`.
+- **`build.sh` (Linux)** — Custom Linux build/packaging script for building and running this fork on Linux.
+- **Auto-Pay Bills** — Off by default. Enable it under Play Options → Household to pay affordable delivered or genie-spawned bills in the background after a 30 Sim-minute grace period. Unaffordable bills remain unpaid.
+
+---
+
 <div align="center">
 
 <img src="dist/sims1-icon.png" width="96" alt="">

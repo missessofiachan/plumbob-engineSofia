@@ -25,7 +25,7 @@ internal sealed partial class LiveController
         _nextDiscordSample = now + Stopwatch.Frequency;
         try
         {
-            var config = Ui.OptionsPanel.PlayOptions.Discord;
+            var config = new DiscordRpcConfig { Enabled = Ui.OptionsPanel.PlayOptions.DiscordPresence };
             if (Options.DiscordRpcDebug) config = config with { DebugLogging = true };
             service.Update(SampleDiscordPresence(), config);
         }

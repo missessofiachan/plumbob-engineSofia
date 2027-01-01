@@ -1418,6 +1418,13 @@ internal sealed partial class SimulationServer
                 result = new { enabled = weekendHolidays };
                 break;
             }
+            case "autoPayBills":
+            {
+                autoPayBills = request.GetProperty("enabled").GetBoolean();
+                if (!autoPayBills) ResetAutoPayBills();
+                result = new { enabled = autoPayBills };
+                break;
+            }
             case "fanSeasonsOptions":
             {
                 var options = new FanSeasonsOptions(

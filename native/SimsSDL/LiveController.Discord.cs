@@ -11,10 +11,8 @@ internal sealed partial class LiveController
     private (int Neighborhood, string Name)? _discordTown;
     private (int House, string? Family)? _discordLot;
 
-    // Automated runs never report to Discord.
-    private bool DiscordAllowed => DiscordPresence.Available && !_discordFailed
-        && Options is { Script: null, Png: null, RecordManifest: null, AnswerDialogs: false }
-        && Ui.OptionsPanel.PlayOptions.DiscordPresence;
+    // Upstream Discord RPC is disabled; this fork uses Sofia.Discord.DiscordRichPresenceService instead.
+    private bool DiscordAllowed => false;
 
     private void UpdateDiscordPresence()
     {
@@ -31,7 +29,7 @@ internal sealed partial class LiveController
         {
             var current = Ui.OptionsPanel.PlayOptions.DiscordGameplayDetails ? CurrentDiscordActivity() : DiscordActivity.GameOnly;
             if (current is not { } activity) return;
-            _discord ??= new DiscordPresence(DiscordPresence.ApplicationId!);
+            _discord ??= new DiscordPresence(Client.DiscordPresence.ApplicationId!);
             _discord.Show(activity);
         }
         catch (Exception error)

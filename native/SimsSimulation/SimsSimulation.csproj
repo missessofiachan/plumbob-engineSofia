@@ -13,6 +13,7 @@
     <InternalsVisibleTo Include="AnimationStudio" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../sofia/SimsSimulation/**/*.cs" Link="sofia/%(RecursiveDir)%(Filename)%(Extension)" />
     <ProjectReference Include="../SimsPluginApi/SimsPluginApi.csproj" />
     <ProjectReference Include="../SimsEngine/SimsEngine.csproj" />
   </ItemGroup>

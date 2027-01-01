@@ -47,6 +47,9 @@ public sealed partial class OriginalOptionsPanelOverlay
         [JsonPropertyName("weekendHolidays")]
         public bool? WeekendHolidays { get; set; }
 
+        [JsonPropertyName("autoPayBills")]
+        public bool AutoPayBills { get; set; }
+
         [JsonPropertyName("freeWill")]
         public bool FreeWill { get; set; } = true;
 
@@ -196,7 +199,8 @@ public sealed partial class OriginalOptionsPanelOverlay
         NeighborLots,
         WeekendHolidays,
         DiscordPresence,
-        DiscordGameplayDetails
+        DiscordGameplayDetails,
+        AutoPayBills
     }
 
     private abstract record PopupTopic
@@ -630,14 +634,14 @@ public sealed partial class OriginalOptionsPanelOverlay
             ? _strings.OptionString(option.StringIndex(), option.FallbackLabel())
             : option.FallbackLabel();
         static double PlayWidth(PlayOption option) =>
-            option == PlayOption.WeekendHolidays ? 145 : option is PlayOption.DiscordPresence or PlayOption.DiscordGameplayDetails ? 220 : (option.IsColumnA() ? ResetTutorialX - SecondPlayColumnX : SecondPlayColumnX - FirstPlayColumnX) - PlayLabelInset - 2;
-        var playFont = AllPlayOptions.Any(o => o.Page() == Page.Play && o != PlayOption.WeekendHolidays && _labelFont.TextWidth(UiText.T(Caption(o))) + 6 > PlayWidth(o))
+            option is PlayOption.WeekendHolidays or PlayOption.AutoPayBills ? 145 : option is PlayOption.DiscordPresence or PlayOption.DiscordGameplayDetails ? 220 : (option.IsColumnA() ? ResetTutorialX - SecondPlayColumnX : SecondPlayColumnX - FirstPlayColumnX) - PlayLabelInset - 2;
+        var playFont = AllPlayOptions.Any(o => o.Page() == Page.Play && o is not (PlayOption.WeekendHolidays or PlayOption.AutoPayBills) && _labelFont.TextWidth(UiText.T(Caption(o))) + 6 > PlayWidth(o))
             ? _levelFont : _labelFont;
         foreach (var option in AllPlayOptions)
         {
             var stringIndex = option.StringIndex();
             var labelStr = Caption(option);
-            var font = option == PlayOption.WeekendHolidays ? _levelFont : option.Page() == Page.Play ? playFont : _labelFont;
+            var font = option is PlayOption.WeekendHolidays or PlayOption.AutoPayBills ? _levelFont : option.Page() == Page.Play ? playFont : _labelFont;
             OriginalGameplayOverlay.Image Label((byte R, byte G, byte B) color)
             {
                 var image = MakeText(labelStr, font, color);
@@ -653,6 +657,12 @@ public sealed partial class OriginalOptionsPanelOverlay
                 const string body = "Sims get every sixth and seventh day off. Children stay home from school and working Sims get holiday pay. Neighbors have the day off, too.";
                 _playAbout[option] = body;
                 _slidePopups[topic] = MakePopupText(topic, "About Weekend Holidays", body, option.PopupAsset());
+            }
+            else if (option == PlayOption.AutoPayBills)
+            {
+                const string body = "Automatically pays delivered household bills when funds are available. Bills remain unpaid if your household cannot afford them.";
+                _playAbout[option] = body;
+                _slidePopups[topic] = MakePopupText(topic, "About Auto Pay Bills", body, option.PopupAsset());
             }
             else if (option == PlayOption.DiscordPresence)
             {
@@ -1626,7 +1636,7 @@ public sealed partial class OriginalOptionsPanelOverlay
         if (CurrentPage == Page.Play)
             return option switch
             {
-                PlayOption.WeekendHolidays => HouseholdPage,
+                PlayOption.WeekendHolidays or PlayOption.AutoPayBills => HouseholdPage,
                 PlayOption.DiscordPresence or PlayOption.DiscordGameplayDetails => DiscordPage,
                 _ => PlaySubpage == 0,
             };
@@ -1635,13 +1645,18 @@ public sealed partial class OriginalOptionsPanelOverlay
 
     private (double BoxX, double LabelX, double BoxY, double LabelY, double BoxSize) BuiltinOptionPlacement(PlayOption option)
     {
-        if (option is PlayOption.WeekendHolidays or PlayOption.DiscordPresence or PlayOption.DiscordGameplayDetails)
+        if (option is PlayOption.WeekendHolidays or PlayOption.AutoPayBills)
         {
             var size = _playLabels[option].Size;
-            double width = option == PlayOption.WeekendHolidays ? size.Width :
-                Math.Max(_playLabels[PlayOption.DiscordPresence].Size.Width, _playLabels[PlayOption.DiscordGameplayDetails].Size.Width);
+            var left = option == PlayOption.WeekendHolidays ? 255 : 425;
+            return (left, left + PlayLabelInset, 72, 72 + Math.Floor((18 - size.Height) / 2), 18);
+        }
+        if (option is PlayOption.DiscordPresence or PlayOption.DiscordGameplayDetails)
+        {
+            var size = _playLabels[option].Size;
+            double width = Math.Max(_playLabels[PlayOption.DiscordPresence].Size.Width, _playLabels[PlayOption.DiscordGameplayDetails].Size.Width);
             var left = Math.Floor(405 - (width + PlayLabelInset) / 2);
-            double top = option switch { PlayOption.WeekendHolidays => 72, PlayOption.DiscordPresence => 35, _ => 59 };
+            double top = option == PlayOption.DiscordPresence ? 35 : 59;
             return (left, left + PlayLabelInset, top, top + Math.Floor((18 - size.Height) / 2), 18);
         }
         if (option.Page() == Page.Graphics)
@@ -2385,7 +2400,7 @@ public static class OriginalOptionsPanelOverlayExtensions
     public static bool IsImplemented(this OriginalOptionsPanelOverlay.DetailSetting _) => true;
 
     public static OriginalOptionsPanelOverlay.Page Page(this OriginalOptionsPanelOverlay.PlayOption option) =>
-        (int)option < 8 || option is OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays or OriginalOptionsPanelOverlay.PlayOption.DiscordPresence or OriginalOptionsPanelOverlay.PlayOption.DiscordGameplayDetails ? OriginalOptionsPanelOverlay.Page.Play : OriginalOptionsPanelOverlay.Page.Graphics;
+        (int)option < 8 || option is OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays or OriginalOptionsPanelOverlay.PlayOption.AutoPayBills or OriginalOptionsPanelOverlay.PlayOption.DiscordPresence or OriginalOptionsPanelOverlay.PlayOption.DiscordGameplayDetails ? OriginalOptionsPanelOverlay.Page.Play : OriginalOptionsPanelOverlay.Page.Graphics;
 
     public static int GraphicsBuiltinSubpage(this OriginalOptionsPanelOverlay.PlayOption option) => option switch
     {
@@ -2435,7 +2450,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         14 => -1,
         16 => -1,
         15 => -1,
-        17 or 18 => -1,
+        17 or 18 or 19 => -1,
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
     };
 
@@ -2460,6 +2475,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         15 => "Neighbor Lots",
         17 => "Show on Discord",
         18 => "Share Gameplay Details",
+        19 => "Auto Pay Bills",
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
     };
 
@@ -2481,6 +2497,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         OriginalOptionsPanelOverlay.PlayOption.Fullscreen => "UIGraphics/CPanel/PopupOptTransUI.bmp",
         OriginalOptionsPanelOverlay.PlayOption.SmoothEdges => "UIGraphics/CPanel/PopupOptAntiAlias.bmp",
         OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays => "UIGraphics/CPanel/PopupOptFreeWill.bmp",
+        OriginalOptionsPanelOverlay.PlayOption.AutoPayBills => "UIGraphics/CPanel/PopupOptFreeWill.bmp",
         OriginalOptionsPanelOverlay.PlayOption.NeighborLots => "UIGraphics/CPanel/PopupOptTransUI.bmp",
         OriginalOptionsPanelOverlay.PlayOption.DiscordPresence or OriginalOptionsPanelOverlay.PlayOption.DiscordGameplayDetails => "UIGraphics/CPanel/PopupOptTransUI.bmp",
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, null)
@@ -2508,6 +2525,7 @@ public static class OriginalOptionsPanelOverlayExtensions
         OriginalOptionsPanelOverlay.PlayOption.Fullscreen => options.Fullscreen,
         OriginalOptionsPanelOverlay.PlayOption.SmoothEdges => options.SmoothEdges,
         OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays => options.WeekendHolidays == true,
+        OriginalOptionsPanelOverlay.PlayOption.AutoPayBills => options.AutoPayBills,
         OriginalOptionsPanelOverlay.PlayOption.NeighborLots => options.NeighborLots,
         OriginalOptionsPanelOverlay.PlayOption.DiscordPresence => options.DiscordPresence,
         OriginalOptionsPanelOverlay.PlayOption.DiscordGameplayDetails => options.DiscordPresence && options.DiscordGameplayDetails,
@@ -2568,6 +2586,9 @@ public static class OriginalOptionsPanelOverlayExtensions
                 break;
             case OriginalOptionsPanelOverlay.PlayOption.WeekendHolidays:
                 copy.WeekendHolidays = copy.WeekendHolidays != true;
+                break;
+            case OriginalOptionsPanelOverlay.PlayOption.AutoPayBills:
+                copy.AutoPayBills = !copy.AutoPayBills;
                 break;
             case OriginalOptionsPanelOverlay.PlayOption.NeighborLots:
                 copy.NeighborLots = !copy.NeighborLots;

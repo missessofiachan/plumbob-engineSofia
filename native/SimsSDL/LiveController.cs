@@ -2709,6 +2709,7 @@ internal sealed partial class LiveController
         _ = Send("dayLength", new Dictionary<string, object?> { ["percent"] = Ui.OptionsPanel.PlayOptions.DayLengthPercent });
         _ = Send("needsDecay", new Dictionary<string, object?> { ["percent"] = Ui.OptionsPanel.PlayOptions.NeedsDecayPercent });
         _ = Send("freeWill", new Dictionary<string, object?> { ["enabled"] = Ui.OptionsPanel.PlayOptions.FreeWill });
+        _ = Send("autoPayBills", new Dictionary<string, object?> { ["enabled"] = Ui.OptionsPanel.PlayOptions.AutoPayBills });
         _ = Send("pictureInPicture", new Dictionary<string, object?> { ["live"] = Ui.OptionsPanel.PlayOptions.LivePIP });
         _ = Send("sharpPortraits", new Dictionary<string, object?> { ["enabled"] = Ui.OptionsPanel.PlayOptions.SharpText });
         _ = Send("voxelMap", new Dictionary<string, object?> { ["enabled"] = Ui.OptionsPanel.PlayOptions.Lighting && Options.Lighting });

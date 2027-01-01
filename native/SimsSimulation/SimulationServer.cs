@@ -1619,6 +1619,7 @@ internal sealed partial class SimulationServer
         {
             var hadBlockingDialog = HasBlockingDialog(world);
             var previousHour = world!.Clock.Hour;
+            var previousMinute = world.Clock.Minute;
             var previousDay = world.Clock.Day;
             Dictionary<short, (string Name, float Frame)>? routeAnimBefore = null;
             if (!world.AvatarAnimationRootOnly)
@@ -1645,6 +1646,10 @@ internal sealed partial class SimulationServer
                 world.PendingLotSwitch = null;
                 if (TryApplyPendingLotSwitch(world, pendingLotSwitch)) return true;
             }
+            if (world.Clock.Minute != previousMinute && autoPayBills && viewerMode == 0 && !simulatorBlocked &&
+                !hadBlockingDialog && !HasBlockingDialog(world) && CanStartVisitFromHome(out _) &&
+                world[SimulationGlobal.SimlessBuildMode] == 0)
+                AutoPayBillsTick(world);
             if (RefreshPendingPersonPortraits())
             {
                 saveDirty = true;

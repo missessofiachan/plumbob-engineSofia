@@ -484,7 +484,7 @@ internal static unsafe partial class Program
             options.DataRoot = dataRoot;
             bool enableDiscord = options.PackCommand is null && !options.UiStudio
                 && options.Scene is null && options.Png is null && options.RecordManifest is null && options.Script is null;
-            var discordOptions = enableDiscord ? OriginalOptionsPanelOverlay.PlayOptionsState.Read(dataRoot).Discord : null;
+            var discordOptions = enableDiscord ? new DiscordRpcConfig { Enabled = OriginalOptionsPanelOverlay.PlayOptionsState.Read(dataRoot).DiscordPresence } : null;
             if (options.DiscordRpcDebug && discordOptions is not null) discordOptions = discordOptions with { DebugLogging = true };
             using var discord = discordOptions is not null ? new DiscordRichPresenceService(discordOptions, AppLog.Info) : null;
 

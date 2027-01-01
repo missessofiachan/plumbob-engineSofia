@@ -7,6 +7,23 @@ namespace SimsEngine.Tests.Client;
 public sealed class LanguageAndClockTests
 {
     [Fact]
+    public void AutoPayBillsDefaultsOffAndRoundTrips()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(root.CreateSubdirectory("Settings").FullName, "options.json");
+            File.WriteAllText(path, "{}");
+            var option = OriginalOptionsPanelOverlay.PlayOption.AutoPayBills;
+            var initial = PlayOptions.Read(root.FullName);
+            Assert.False(option.Value(initial));
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(option.Toggled(initial)));
+            Assert.True(option.Value(PlayOptions.Read(root.FullName)));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public void NeedsDecaySettingsRoundTripAndDefaultToClassicSpeed()
     {
         var root = Directory.CreateTempSubdirectory();

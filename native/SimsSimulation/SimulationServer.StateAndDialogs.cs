@@ -628,6 +628,7 @@ internal sealed partial class SimulationServer
 
     private int dayLengthPercent = 100;
     private bool weekendHolidays;
+    private bool autoPayBills;
     private int needsDecayPercent = NeedsDecay.Normal;
     private bool? freeWill;
 

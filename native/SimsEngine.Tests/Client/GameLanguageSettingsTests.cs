@@ -60,6 +60,26 @@ public sealed class GameLanguageSettingsTests
     }
 
     [InstalledFact]
+    public void HouseholdAutoPayCheckboxIsVisibleAndClickableWithoutOverlapping()
+    {
+        var game = TestGameLocator.Locate();
+        Assert.NotNull(game);
+        var content = new GameContent(game);
+        var font = new SimsBitmapFont(content.Read("UIGraphics/Fonts/variablesans_10.ffn"));
+        var panel = new OriginalOptionsPanelOverlay(content, new UIDevice(), new OriginalUIStrings(content), font);
+        panel.SelectSubpage(OriginalOptionsPanelOverlay.Page.Play, 1);
+        var canvas = new CGSize(800, 600);
+        var controls = panel.Controls(canvas);
+        var autoPay = Assert.Single(controls, control => control.Label == "Auto Pay Bills, off");
+        Assert.Equal(OriginalOptionsPanelOverlay.PlayOption.AutoPayBills,
+            panel.OptionAt(new CGPoint(autoPay.Rect.MidX, autoPay.Rect.MidY), canvas));
+        foreach (var other in controls.Where(control => control.Label != autoPay.Label))
+            Assert.False(autoPay.Rect.MinX < other.Rect.MaxX && other.Rect.MinX < autoPay.Rect.MaxX &&
+                         autoPay.Rect.MinY < other.Rect.MaxY && other.Rect.MinY < autoPay.Rect.MaxY,
+                $"{autoPay.Label} overlaps {other.Label}");
+    }
+
+    [InstalledFact]
     public void PortuguesePlayLabelsLeaveAdjacentCheckboxesClickable()
     {
         var game = TestGameLocator.Locate();
