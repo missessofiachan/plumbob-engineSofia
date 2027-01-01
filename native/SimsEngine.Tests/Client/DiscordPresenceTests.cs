@@ -1,238 +1,227 @@
-using System.Buffers.Binary;
-using System.Diagnostics;
-using System.Net.Sockets;
+using System.Collections.Concurrent;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using SimsSDL;
+using DiscordRPC.IO;
+using DiscordRPC.Logging;
+using SimsEngine.Simulation;
+using SimsSDL.Client;
+using SimsSDL.Core;
 using SimsSDL.UI;
-using Sofia.Discord;
+using SimsSimulation;
+using PlayOptions = SimsSDL.UI.OriginalOptionsPanelOverlay.PlayOptionsState;
 
 namespace SimsEngine.Tests.Client;
 
-public sealed class DiscordPresenceTests
+[Collection("UI rendering")]
+public sealed class DiscordPresenceTests : IDisposable
 {
+    public DiscordPresenceTests() => UiText.Activate(1);
+
+    public void Dispose() => UiText.Activate(1);
+
     [Fact]
-    public void AssetKeysBecomePngUrlsOnlyWhenABaseUrlIsSet()
+    public void DescribesTheMapTheFamilyAndBuilding()
     {
-        Assert.Equal("mode_cas", DiscordPresenceFormatter.Asset("mode_cas", ""));
-        Assert.Equal("https://example.test/art/mode_cas.png",
-            DiscordPresenceFormatter.Asset("mode_cas", "https://example.test/art"));
+        Assert.Equal(new DiscordActivity("Viewing Pleasantville"),
+            DiscordActivity.Map(DiscordActivity.Place(1, "Pleasantville")));
+        Assert.Equal(new DiscordActivity("Viewing Downtown"),
+            DiscordActivity.Map(DiscordActivity.Place(2, "Pleasantville")));
+        Assert.Equal(new DiscordActivity("The Goth family", "Pleasantville", DetailsInStatus: true),
+            DiscordActivity.Lot("Goth", "Pleasantville", building: false));
+        Assert.Equal(new DiscordActivity("Playing in Pleasantville"),
+            DiscordActivity.Lot(null, "Pleasantville", building: false));
+        Assert.Equal(new DiscordActivity("Building in Pleasantville"),
+            DiscordActivity.Lot("Goth", "Pleasantville", building: true));
+        Assert.Equal(new DiscordActivity("Creating a family", "Pleasantville"),
+            DiscordActivity.CreatingFamily("Pleasantville"));
+    }
+
+    [Fact]
+    public void FollowsTheGameLanguageAndKeepsPlayerNames()
+    {
+        UiText.Activate(14);
+        Assert.Equal(new DiscordActivity("Família Summer", "Winter", DetailsInStatus: true),
+            DiscordActivity.Lot("Summer", DiscordActivity.Town(1, "Winter"), building: false));
+        Assert.Equal(new DiscordActivity("No mapa: Vizinhança 2"),
+            DiscordActivity.Map(DiscordActivity.Town(2, "Neighborhood 2")));
+        Assert.Equal(new DiscordActivity("Modo Construção: {1}"), DiscordActivity.Lot(null, "{1}", building: true));
+        Assert.Equal(new DiscordActivity("Em jogo: Cidade Velha"),
+            DiscordActivity.Lot(null, DiscordActivity.Place(4, "Winter"), building: false));
+        Assert.Equal(new DiscordActivity("Criando uma família", "Winter"), DiscordActivity.CreatingFamily("Winter"));
+    }
+
+    [Fact]
+    public void KeepsLinesWithinTheLengthsDiscordAccepts()
+    {
+        Assert.Null(DiscordActivity.Lot("Goth", "X", building: false).State);
+        Assert.Equal(128, DiscordActivity.Map(new string('a', 300)).Details!.Length);
+        string cut = DiscordActivity.Map(new string('a', 119) + "🏠🏠").Details!;
+        Assert.Equal(127, cut.Length);
+        Assert.False(char.IsSurrogate(cut[^1]));
     }
 
     [Theory]
-    [InlineData(-56, 0)]
-    [InlineData(-55, 1)]
-    [InlineData(-15, 2)]
-    [InlineData(25, 3)]
-    [InlineData(75, 4)]
-    public void MoodThresholdsAndHysteresis(int mood, int expected)
-    {
-        Assert.Equal(expected, DiscordPresenceFormatter.MoodTier(mood, null));
-        if (expected > 0)
-        {
-            Assert.Equal(expected - 1, DiscordPresenceFormatter.MoodTier(mood + 2, expected - 1));
-            Assert.Equal(expected, DiscordPresenceFormatter.MoodTier(mood + 3, expected - 1));
-            Assert.Equal(expected, DiscordPresenceFormatter.MoodTier(mood - 2, expected));
-            Assert.Equal(expected - 1, DiscordPresenceFormatter.MoodTier(mood - 4, expected));
-        }
-    }
-
-    [Theory]
-    [InlineData(1, "plumbob_fire")]
-    [InlineData(2, "plumbob_burglar")]
-    [InlineData(3, "plumbob_grim")]
-    public void EmergenciesOverrideMood(int emergencyValue, string asset)
-    {
-        var emergency = (PresenceEmergency)emergencyValue;
-        var snapshot = new DiscordPresenceSnapshot(PresenceMode.Live, "Downtown", "hood_downtown", Mood: 80, Emergency: emergency);
-        Assert.Equal(asset, DiscordPresenceFormatter.Format(snapshot, new(), 4, 1).SmallImage);
-        Assert.Equal("plumbob_idle", DiscordPresenceFormatter.Format(snapshot, new() { ShowPlumbobMood = false }, 4, 1).SmallImage);
-    }
+    [InlineData("123456789012345678", "123456789012345678")]
+    [InlineData(" 1234567890123456789 ", "1234567890123456789")]
+    [InlineData("", null)]
+    [InlineData("12345", null)]
+    [InlineData("12345678901234567x", null)]
+    [InlineData(null, null)]
+    public void OnlyAcceptsApplicationIds(string? text, string? expected) =>
+        Assert.Equal(expected, DiscordPresence.ParseApplicationId(text));
 
     [Fact]
-    public void MotivesAreFilteredAndPrioritized()
+    public void DefaultsToGameOnlyAndPreservesSavedChoices()
     {
-        var needs = new Dictionary<string, int> { ["Hunger"] = -30, ["Energy"] = -80, ["Fun"] = -50, ["Unused"] = -99 };
-        Assert.Equal("Energy & Fun", LiveController.LowestDiscordMotives(needs));
-        var snapshot = new DiscordPresenceSnapshot(PresenceMode.Live, "Neighborhood", "hood_neighborhood", Mood: -60, LowestMotives: LiveController.LowestDiscordMotives(needs));
-        Assert.Contains("Energy & Fun", DiscordPresenceFormatter.Format(snapshot, new(), 0, 1).SmallText);
-    }
-
-    [Theory]
-    [InlineData("Paint", "Currently painting")]
-    [InlineData("- Paint", "Currently painting")]
-    [InlineData("Watch TV", "Currently watching TV")]
-    [InlineData("Go to bed", "Currently going to bed")]
-    [InlineData("Eating", "Currently eating")]
-    [InlineData("Currently sleeping", "Currently sleeping")]
-    [InlineData(null, "Currently living life")]
-    public void LiveActionsUsePresentProgressiveText(string? action, string expected)
-    {
-        Assert.Equal(expected, DiscordPresenceFormatter.PresentDiscordAction(action));
-
-        var snapshot = new DiscordPresenceSnapshot(PresenceMode.Live, "Downtown", "hood_downtown",
-            SimName: "Sofia", Action: action);
-        Assert.Equal($"Sofia — {expected}",
-            DiscordPresenceFormatter.Format(snapshot, new() { ShowSimDetails = true }, null, 1).State);
-    }
-
-    [Fact]
-    public void PrivacyAndUtf8Clamping()
-    {
-        var snapshot = new DiscordPresenceSnapshot(PresenceMode.Live, "Downtown", "hood_downtown",
-            FamilyName: "SecretFamily", Funds: 20000, SimName: "SecretSim", Action: "SecretAction",
-            Career: "SecretFamily career", LotAddress: "SecretLot", Mood: 80);
-        var publicActivity = DiscordPresenceFormatter.Format(snapshot, new(), 4, 1);
-        Assert.Contains("SecretSim", publicActivity.State);
-        var privateActivity = DiscordPresenceFormatter.Format(snapshot, new() { ShowSimDetails = false }, 4, 1);
-        string json = JsonSerializer.Serialize(privateActivity);
-        Assert.DoesNotContain("Secret", json);
-        Assert.DoesNotContain("20000", json);
-        Assert.DoesNotContain("20,000", json);
-        string longName = string.Concat(Enumerable.Repeat("😀é", 40)) + "\n";
-        string clamped = DiscordPresenceFormatter.Clamp(longName, "fallback");
-        Assert.InRange(Encoding.UTF8.GetByteCount(clamped), 2, 128);
-        Assert.EndsWith("…", clamped);
-        Assert.DoesNotContain('\uFFFD', clamped);
-        Assert.DoesNotContain('\n', clamped);
-    }
-
-    [Fact]
-    public void DiscordSettingsRoundTripWithLegacyDefaults()
-    {
-        var legacy = JsonSerializer.Deserialize<OriginalOptionsPanelOverlay.PlayOptionsState>("{}");
-        Assert.True(legacy.Discord.Enabled);
-        var changed = OriginalOptionsPanelOverlay.PlayOption.DiscordDetails.Toggled(legacy);
-        var restored = JsonSerializer.Deserialize<OriginalOptionsPanelOverlay.PlayOptionsState>(JsonSerializer.Serialize(changed));
-        Assert.False(restored.Discord.ShowSimDetails);
-        Assert.True(restored.Discord.ShowPlumbobMood);
-    }
-
-    [Fact]
-    public async Task IpcFramesPingThrottlePrivacyAndClear()
-    {
-        if (OperatingSystem.IsWindows()) return;
-        string path = Path.Combine(Path.GetTempPath(), $"plumbob-rpc-{Guid.NewGuid():N}");
-        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        listener.Bind(new UnixDomainSocketEndPoint(path));
-        listener.Listen(1);
-        var config = new DiscordRpcConfig();
-        using var service = new DiscordRichPresenceService(config, _ => { },
-            (id, debug, token) => DiscordIpcClient.ConnectAsync(id, debug, token, [path]));
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var root = Directory.CreateTempSubdirectory();
         try
         {
-            using var socket = await listener.AcceptAsync(timeout.Token);
-            using var stream = new NetworkStream(socket);
-            var handshake = await ReadFrame(stream, timeout.Token);
-            Assert.Equal(0, handshake.Opcode);
-            Assert.Equal(config.ApplicationId, JsonDocument.Parse(handshake.Data).RootElement.GetProperty("client_id").GetString());
-            await WriteFrame(stream, 1, """{"evt":"READY"}""", timeout.Token);
-            var initial = await ReadFrame(stream, timeout.Token);
-            Assert.Equal("SET_ACTIVITY", JsonDocument.Parse(initial.Data).RootElement.GetProperty("cmd").GetString());
+            var fresh = PlayOptions.Read(root.FullName);
+            Assert.True(fresh.DiscordPresence);
+            Assert.False(fresh.DiscordGameplayDetails);
+            var path = Path.Combine(root.CreateSubdirectory("Settings").FullName, "options.json");
+            File.WriteAllText(path, """{"schemaVersion":2,"freeWill":false}""");
+            var loaded = PlayOptions.Read(root.FullName);
+            Assert.True(loaded.DiscordPresence);
+            Assert.False(loaded.DiscordGameplayDetails);
 
-            await WriteFrame(stream, 3, """{"ping":1}""", timeout.Token);
-            var pong = await ReadFrame(stream, timeout.Token);
-            Assert.Equal(4, pong.Opcode);
-            Assert.Equal("""{"ping":1}""", Encoding.UTF8.GetString(pong.Data));
-
-            var snapshot = new DiscordPresenceSnapshot(PresenceMode.Live, "Neighborhood", "hood_neighborhood",
-                FamilyName: "Goth \"Family\"", SimName: "Bella\\Goth", Funds: 20000, Mood: 80);
-            service.Update(snapshot, config);
-            var live = await ReadFrame(stream, timeout.Token);
-            using (var doc = JsonDocument.Parse(live.Data))
-            {
-                var activity = doc.RootElement.GetProperty("args").GetProperty("activity");
-                Assert.Contains("Goth \"Family\"", activity.GetProperty("details").GetString());
-                Assert.Contains("§20,000", activity.GetProperty("details").GetString());
-                Assert.Contains("Bella\\Goth", activity.GetProperty("state").GetString());
-            }
-            var pending = ReadFrame(stream, timeout.Token);
-            service.Update(snapshot with { Funds = 20001 }, config);
-            service.Update(snapshot with { Funds = 20002 }, config);
-            Assert.NotSame(pending, await Task.WhenAny(pending, Task.Delay(400, timeout.Token)));
-            service.Update(snapshot with { Funds = 20002 }, config with { ShowSimDetails = false });
-            var redacted = await pending;
-            Assert.DoesNotContain("Goth", Encoding.UTF8.GetString(redacted.Data));
-            Assert.DoesNotContain("20,002", Encoding.UTF8.GetString(redacted.Data));
-            var delayed = ReadFrame(stream, timeout.Token);
-            var throttle = Stopwatch.StartNew();
-            service.Update(snapshot with { Funds = 20003 }, config);
-            service.Update(snapshot with { Funds = 20004 }, config);
-            Assert.NotSame(delayed, await Task.WhenAny(delayed, Task.Delay(4200, timeout.Token)));
-            var changed = await delayed;
-            Assert.True(throttle.Elapsed >= TimeSpan.FromSeconds(4.5));
-            Assert.Contains("20,004", Encoding.UTF8.GetString(changed.Data));
-            var clear = ReadFrame(stream, timeout.Token);
-            service.Update(snapshot with { Funds = 20004 }, config);
-            Assert.NotSame(clear, await Task.WhenAny(clear, Task.Delay(300, timeout.Token)));
-            var watch = Stopwatch.StartNew();
-            service.Update(snapshot, config with { Enabled = false });
-            var cleared = await clear;
-            Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(500));
-            Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(cleared.Data).RootElement.GetProperty("args").GetProperty("activity").ValueKind);
+            var details = OriginalOptionsPanelOverlay.PlayOption.DiscordGameplayDetails;
+            var master = OriginalOptionsPanelOverlay.PlayOption.DiscordPresence;
+            File.WriteAllText(path, JsonSerializer.Serialize(details.Toggled(loaded)));
+            var sharing = PlayOptions.Read(root.FullName);
+            Assert.True(sharing.DiscordGameplayDetails);
+            File.WriteAllText(path, JsonSerializer.Serialize(master.Toggled(sharing)));
+            var disabled = PlayOptions.Read(root.FullName);
+            Assert.False(disabled.DiscordPresence);
+            Assert.False(master.Toggled(disabled).DiscordGameplayDetails);
         }
-        finally
-        {
-            File.Delete(path);
-        }
+        finally { root.Delete(true); }
     }
 
     [Fact]
-    public async Task IpcReconnectsAndClearsOnShutdown()
+    public void SendsEachActivityOnceAndClosesWithTheGame()
     {
-        if (OperatingSystem.IsWindows()) return;
-        string path = Path.Combine(Path.GetTempPath(), $"plumbob-rpc-{Guid.NewGuid():N}");
-        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        listener.Bind(new UnixDomainSocketEndPoint(path));
-        listener.Listen(2);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-        var service = new DiscordRichPresenceService(new(), _ => { },
-            (id, debug, token) => DiscordIpcClient.ConnectAsync(id, debug, token, [path]));
+        var pipe = new FakeDiscord();
+        using (var presence = new DiscordPresence("123456789012345678", pipe))
+        {
+            void CheckGameOnly()
+            {
+                presence.Show(DiscordActivity.GameOnly);
+                var game = pipe.NextActivity();
+                foreach (var key in new[] { "details", "state", "timestamps" })
+                    Assert.False(game.TryGetProperty(key, out var value) && value.ValueKind != JsonValueKind.Null);
+            }
+
+            CheckGameOnly();
+            presence.Show(DiscordActivity.Map("Pleasantville"));
+            var map = pipe.NextActivity();
+            Assert.Equal("Viewing Pleasantville", map.GetProperty("details").GetString());
+            Assert.Equal(0, map.TryGetProperty("status_display_type", out var type) ? type.GetInt32() : 0);
+            Assert.True(map.GetProperty("timestamps").TryGetProperty("start", out _));
+
+            presence.Show(DiscordActivity.Map("Pleasantville"));
+            presence.Show(DiscordActivity.Lot("Goth", "Pleasantville", building: false));
+            var lot = pipe.NextActivity();
+            Assert.Equal("The Goth family", lot.GetProperty("details").GetString());
+            Assert.Equal("Pleasantville", lot.GetProperty("state").GetString());
+            Assert.Equal(2, lot.GetProperty("status_display_type").GetInt32());
+            CheckGameOnly();
+        }
+        Assert.True(pipe.Closed.Wait(TimeSpan.FromSeconds(10)));
+        Assert.Contains("\"client_id\":\"123456789012345678\"", pipe.Handshake);
+    }
+
+    [Fact]
+    public void StateNamesTheActiveFamily()
+    {
+        var root = Directory.CreateTempSubdirectory();
         try
         {
-            using (var first = await listener.AcceptAsync(timeout.Token))
-            using (var stream = new NetworkStream(first))
+            var names = new FamilyNames();
+            using var output = new StringWriter();
+            string profile = root.CreateSubdirectory("runtime/profiles/player").FullName;
+            var constructor = typeof(SimulationServer).GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance).Single();
+            var arguments = constructor.GetParameters().Select(p => p.Name switch
             {
-                await ReadFrame(stream, timeout.Token);
-                await WriteFrame(stream, 1, """{"evt":"READY"}""", timeout.Token);
-                await ReadFrame(stream, timeout.Token);
+                "output" => output,
+                "session" => root.CreateSubdirectory("session").FullName,
+                "profile" => profile,
+                "game" => root.CreateSubdirectory("game").FullName,
+                "house" => (short)5,
+                "world" => new SimulationWorld { MenuTextSources = names },
+                "activeFamilyChunkId" => (ushort)3,
+                "language" => (byte)1,
+                _ => (object?)null,
+            }).ToArray();
+            var server = (SimulationServer)constructor.Invoke(arguments);
+            for (int i = 0; i < 2; i++)
+            {
+                output.GetStringBuilder().Clear();
+                Assert.True(server.Handle("""{"id":"s","op":"state"}"""));
+                Assert.Contains("\"familyName\":\"Goth\"", output.ToString());
             }
-            using var second = await listener.AcceptAsync(timeout.Token);
-            using var nextStream = new NetworkStream(second);
-            await ReadFrame(nextStream, timeout.Token);
-            await WriteFrame(nextStream, 1, """{"evt":"READY"}""", timeout.Token);
-            await ReadFrame(nextStream, timeout.Token);
-            var clear = ReadFrame(nextStream, timeout.Token);
-            var watch = Stopwatch.StartNew();
-            service.Dispose();
-            Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(500));
-            var frame = await clear;
-            Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(frame.Data).RootElement.GetProperty("args").GetProperty("activity").ValueKind);
+            Assert.Equal(1, names.Reads);
         }
-        finally
+        finally { root.Delete(true); }
+    }
+
+    private sealed class FamilyNames : ISimulationMenuTextSources
+    {
+        public int Reads { get; private set; }
+        public string? FamilyName(int familyNumber) { Reads++; return familyNumber == 3 ? "Goth" : null; }
+        public int? FamilyAssets(int familyNumber) => null;
+        public string? FameTitle(int level) => null;
+    }
+
+    /// <summary>Answers the handshake the way the Discord app does and records what the game sends.</summary>
+    private sealed class FakeDiscord : INamedPipeClient
+    {
+        private readonly ConcurrentQueue<PipeFrame> _replies = new();
+        private readonly BlockingCollection<JsonElement> _activities = [];
+        public ManualResetEventSlim Closed { get; } = new();
+        public string Handshake { get; private set; } = "";
+        public ILogger Logger { get; set; } = new NullLogger();
+        public bool IsConnected { get; private set; }
+        public int ConnectedPipe => 0;
+
+        public bool Connect(int pipe) => IsConnected = true;
+
+        public bool ReadFrame(out PipeFrame frame) => _replies.TryDequeue(out frame);
+
+        public bool WriteFrame(PipeFrame frame)
         {
-            service.Dispose();
-            File.Delete(path);
+            string text = Encoding.UTF8.GetString(frame.Data);
+            if (frame.Opcode == Opcode.Handshake)
+            {
+                Handshake = text;
+                _replies.Enqueue(new PipeFrame
+                {
+                    Opcode = Opcode.Frame,
+                    Data = Encoding.UTF8.GetBytes("""{"cmd":"DISPATCH","evt":"READY","data":{"v":1,"config":{},"user":{"id":"1","username":"player"}}}"""),
+                });
+            }
+            else if (frame.Opcode == Opcode.Frame)
+            {
+                var args = JsonDocument.Parse(text).RootElement.GetProperty("args");
+                if (args.TryGetProperty("activity", out var activity) && activity.ValueKind == JsonValueKind.Object)
+                    _activities.Add(activity);
+            }
+            return true;
         }
-    }
 
-    private static async Task<(int Opcode, byte[] Data)> ReadFrame(Stream stream, CancellationToken token)
-    {
-        byte[] header = new byte[8];
-        await stream.ReadExactlyAsync(header, token);
-        byte[] data = new byte[BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(4))];
-        await stream.ReadExactlyAsync(data, token);
-        return (BinaryPrimitives.ReadInt32LittleEndian(header), data);
-    }
+        public JsonElement NextActivity()
+        {
+            Assert.True(_activities.TryTake(out var activity, TimeSpan.FromSeconds(10)), "No activity arrived.");
+            return activity;
+        }
 
-    private static async Task WriteFrame(Stream stream, int opcode, string json, CancellationToken token)
-    {
-        byte[] data = Encoding.UTF8.GetBytes(json);
-        byte[] header = new byte[8];
-        BinaryPrimitives.WriteInt32LittleEndian(header, opcode);
-        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), data.Length);
-        await stream.WriteAsync(header, token);
-        await stream.WriteAsync(data, token);
+        public void Close()
+        {
+            IsConnected = false;
+            Closed.Set();
+        }
+
+        public void Dispose() => Close();
     }
 }

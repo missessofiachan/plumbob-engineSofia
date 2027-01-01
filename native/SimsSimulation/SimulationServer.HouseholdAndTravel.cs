@@ -1020,7 +1020,7 @@ internal sealed partial class SimulationServer
         if (savedHome is not null)
         {
             suspendedHomeLot = new SuspendedHomeLot(savedHome.HomeHouse, savedHome.HomeFamilyChunkId,
-                Convert.FromBase64String(savedHome.LotState), savedHome.Runtime, savedHome.Speed);
+                Convert.FromBase64String(savedHome.LotState), savedHome.Runtime, savedHome.Speed, savedHome.OldTownDays);
         }
         else if (loadedFamily is { HouseNumber: > 0 } fam &&
                  loadedHouse != fam.HouseNumber &&
@@ -1328,20 +1328,6 @@ internal sealed partial class SimulationServer
             !string.Equals(person.Name, neighbor.Name, StringComparison.Ordinal))
         {
             person.Name = neighbor.Name;
-        }
-
-        var neighborRelationships = neighbor.Relationships.Snapshot();
-        foreach (var existingTarget in person.Relationships.Snapshot().Keys.ToArray())
-        {
-            if (!neighborRelationships.ContainsKey(existingTarget))
-                person.Relationships.RemoveTarget(checked((short)existingTarget));
-        }
-        foreach (var (otherId, values) in neighborRelationships)
-        {
-            var targetId = checked((short)otherId);
-            person.Relationships.Resize(targetId, values.Count);
-            for (var index = 0; index < values.Count; index++)
-                person.Relationships.Set(targetId, index, values[index]);
         }
     }
 
@@ -1754,6 +1740,9 @@ internal sealed partial class SimulationServer
             RestoreDialogRecords(world, returningHome.Runtime.Dialogs);
             suspendedHomeLot = null;
         }
+
+        if (returningHome is { OldTownDays: > 0 } trip)
+            world.AdvanceCalendarAfterVisit(trip.OldTownDays);
 
         if (arrivalHour is { } h && arrivalMinute is { } m)
         {

@@ -42,6 +42,12 @@ internal sealed class CatalogOrigins
         if (archive >= 0) path = path[..(archive + 4)];
         string relative = Path.IsPathRooted(path) ? Path.GetRelativePath(_root, path).Replace('\\', '/') : path;
         if (_installed.Contains(relative)) return true;
+        if (archive < 0 && relative.EndsWith(".iff", StringComparison.OrdinalIgnoreCase))
+        {
+            path = Path.ChangeExtension(path, ".far");
+            if (_installed.Contains(Path.ChangeExtension(relative, ".far").Replace('\\', '/'))) return true;
+            archive = path.Length - 4;
+        }
         if (archive < 0) return false;
         if (_archives.TryGetValue(path, out bool known)) return known;
         try

@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using SimsEngine.Content;
 using SimsEngine.Formats;
@@ -234,9 +236,13 @@ internal static class ObjectCatalog
         bool IsVisible(ObjectCatalogEntry item) =>
             hiddenGuids is null || category > 7 || !hiddenGuids.Contains(item.Guid);
 
-        var items = registry.ByGuid.Values
+        var all = registry.ByGuid.Values
             .Select(entry => TryGetEntry(entry, language, lotType, out var item) ? item : null)
-            .Where(item => item is not null && IsVisible(item) && (room is null
+            .Where(item => item is not null && IsVisible(item))
+            .Cast<ObjectCatalogEntry>()
+            .ToArray();
+        var items = all
+            .Where(item => (room is null
                 ? (category == -1 || (item.Categories & (1 << category)) != 0) &&
                   (subsort is null || MatchesSubsort(item, subsortMask))
                 : (item.GroupSort(lotType) & roomMask) != 0 && (category == -1 || (item.Categories & (1 << category)) != 0)))
@@ -249,26 +255,22 @@ internal static class ObjectCatalog
         var functionSubsortCounts = room is not null || category is < 0 or > 7 ? null : new int[8];
         if (functionCounts is not null)
         {
-            var inRoom = registry.ByGuid.Values
-                .Select(entry => TryGetEntry(entry, language, lotType, out var item) ? item : null)
-                .Where(item => item is not null && IsVisible(item) && (item.GroupSort(lotType) & roomMask) != 0);
+            var inRoom = all.Where(item => (item.GroupSort(lotType) & roomMask) != 0);
             foreach (var item in inRoom)
                 for (var function = 0; function < 8; function++)
-                    if ((item!.Categories & (1 << function)) != 0) functionCounts[function]++;
+                    if ((item.Categories & (1 << function)) != 0) functionCounts[function]++;
         }
         if (functionSubsortCounts is not null)
         {
-            var inFunction = registry.ByGuid.Values
-                .Select(entry => TryGetEntry(entry, language, lotType, out var item) ? item : null)
-                .Where(item => item is not null && IsVisible(item) && (item.Categories & (1 << category)) != 0)
-                .Cast<ObjectCatalogEntry>()
+            var inFunction = all
+                .Where(item => (item.Categories & (1 << category)) != 0)
                 .ToArray();
             for (var index = 0; index < FunctionSubsortMasks.Length; index++)
                 functionSubsortCounts[index] = inFunction.Count(item => MatchesSubsort(item, FunctionSubsortMasks[index]));
         }
         offset = focus.Offset(items, offset, count, i => i.Guid);
         var ratingStrings = LoadCatalogRatingStrings(game, language);
-        var globals = string.IsNullOrEmpty(game) ? null : GlobalLibrary.Open(game);
+        var globals = string.IsNullOrEmpty(game) ? null : WorldBootstrap.GetOrLoadGlobalLibrary(game);
         return new
         {
             schemaVersion = 1,
@@ -312,7 +314,7 @@ internal static class ObjectCatalog
             .ToArray();
         offset = focus.Offset(items, offset, count, i => i.Guid);
         var ratingStrings = LoadCatalogRatingStrings(game, language);
-        var globals = string.IsNullOrEmpty(game) ? null : GlobalLibrary.Open(game);
+        var globals = string.IsNullOrEmpty(game) ? null : WorldBootstrap.GetOrLoadGlobalLibrary(game);
         return new
         {
             schemaVersion = 1,
@@ -345,9 +347,20 @@ internal static class ObjectCatalog
         catch (Exception error) when (error is ResourceFormatException or InvalidDataException or ArgumentException or OverflowException) { return null; }
     }
 
+    private static readonly ConcurrentDictionary<(string Game, byte Language), IReadOnlyList<string>> RatingStringCache = new();
+
     internal static IReadOnlyList<string>? LoadCatalogRatingStrings(string? game, byte language)
     {
         if (string.IsNullOrEmpty(game)) return null;
+        if (RatingStringCache.TryGetValue((game, language), out var cached)) return cached;
+
+        var loaded = ReadCatalogRatingStrings(game, language);
+        if (loaded is not null) RatingStringCache.TryAdd((game, language), loaded);
+        return loaded;
+    }
+
+    private static IReadOnlyList<string>? ReadCatalogRatingStrings(string game, byte language)
+    {
         foreach (var path in CoreGameFiles.UiTextFiles(game))
         {
             try
@@ -478,7 +491,13 @@ internal static class ObjectCatalog
         return definition;
     }
 
-    internal static object? CatalogPreview(ObjectEntry item, string session, UInt128 paint = default)
+    // Rendering is most of the time a catalog page takes. Weak keys drop an entry's pictures with its registry.
+    private static readonly ConditionalWeakTable<ObjectEntry, ConcurrentDictionary<(string Session, UInt128 Paint), object?>> Previews = new();
+
+    internal static object? CatalogPreview(ObjectEntry item, string session, UInt128 paint = default) =>
+        Previews.GetValue(item, _ => new()).GetOrAdd((session, paint), _ => RenderCatalogPreview(item, session, paint));
+
+    private static object? RenderCatalogPreview(ObjectEntry item, string session, UInt128 paint)
     {
         var rendered = RenderObjectFitting(item, 160, 119, fixedZoom: 3, paint: paint);
         return rendered is null ? CatalogIcon(item, session) : StoreImage(rendered, 1, session);

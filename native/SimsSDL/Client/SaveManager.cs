@@ -755,6 +755,12 @@ public static partial class SaveManager
             SimsSimulation.Neighborhoods.WriteDeleted(profileDir, deleted);
     }
 
+    public static string NeighborhoodName(string gameRoot, string dataRoot, string profileId, int neighborhood) =>
+        (ResolveExistingUserDataDirectory(ProfileDirectory(dataRoot, profileId), neighborhood)
+            ?? ResolveGameNeighborhood(gameRoot, neighborhood)) is { } userDir && ReadTownName(userDir) is { } name
+            ? name
+            : DefaultNeighborhoodName(neighborhood);
+
     private static string? ReadTownName(string userDir)
     {
         if (!Directory.Exists(userDir))

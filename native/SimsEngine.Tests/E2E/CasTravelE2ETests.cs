@@ -443,6 +443,38 @@ public sealed class CasTravelE2ETests
         Assert.Equal((short)520, returnedTraveller[PersonData.CookingHouseBrokenSkill]);
     }
 
+    [InstalledTheory]
+    [InlineData(true, 23, 8)]
+    [InlineData(true, 12, 7)]
+    [InlineData(false, 23, 7)]
+    public void OldTownMidnightCountsForTheHomeSeason(bool seasons, int hour, int expectedDay)
+    {
+        using var profile = E2EHarness.CreateIsolatedProfile(E2EHarness.RequireGameDir(5, 70), 5, 70);
+        using var server = E2EHarness.StartServer(profile, house: 5);
+        var home = server.World!;
+        var rider = home.WalkOrder.OfType<XPerson>().First(IsHousehold);
+        var key = rider.TypeRecord!.Key;
+        var family = rider[PersonData.FamilyNumber];
+        home[SimulationGlobal.DaysRunning] = 7;
+        home.Clock.Restore(22, 30, 0);
+        home.PendingLotSwitch = new SimulationWorld.LotSwitchRequest(70, key, family);
+        server.BatchRun(1);
+        Assert.Equal(70, server.State().GetProperty("house").GetInt32());
+        var away = server.World!;
+        var options = new FanSeasonsOptions(SeasonLength: 7);
+        away.FanSeasons = seasons ? new FanSeasons(options, 5, true, _ => false) : null;
+        away.Clock.Restore(hour, 59, 58);
+        server.BatchRun(3);
+        Assert.Equal((hour + 1) % 24, away.Clock.Hour);
+        away.PendingLotSwitch = new SimulationWorld.LotSwitchRequest(-1, key, family);
+        server.BatchRun(1);
+        Assert.Equal(5, server.State().GetProperty("house").GetInt32());
+        Assert.Equal(expectedDay, server.World![SimulationGlobal.DaysRunning]);
+        var calendar = FanSeasonsCalendar.Read(server.World, options);
+        Assert.Equal(expectedDay == 8 ? FanSeason.Autumn : FanSeason.Summer, calendar.Season);
+        Assert.Equal(expectedDay == 8 ? 1 : 7, calendar.DayInSeason);
+    }
+
     [Fact]
     [Trait("Tier", "Tier1")]
     [Trait("Feature", "F13")]

@@ -239,7 +239,7 @@ public sealed class ClientUpdaterTests
             Assert.Equal(!failAfterShaders, File.Exists(Path.Combine(root, "extra.dll")));
             Assert.Equal("keep", File.ReadAllText(Path.Combine(root, "personal.txt")));
             string expected = failAfterShaders ? "old" : "new";
-            foreach (string file in new[] { "SimsSDL.exe", "SDL3.dll", "Shaders/sprite.vert.spv", "Packs/pack.json" })
+            foreach (string file in new[] { "SimsSDL.exe", "SDL3.dll", "Shaders/sprite.vert.spv", "Packs/pack.json", "lang/en.json" })
                 Assert.Equal(expected, File.ReadAllText(Path.Combine(root, file)));
         }
         finally
@@ -280,7 +280,7 @@ public sealed class ClientUpdaterTests
             string output = File.ReadAllText(marker);
             Assert.Equal(!locked, output.StartsWith("[]", StringComparison.Ordinal));
             Assert.Contains("\"--game\" \"C:\\The Sims\\\\\"", output);
-            foreach (string file in new[] { "SimsSDL.exe", "SDL3.dll", "Shaders/sprite.vert.spv", "Packs/pack.json" })
+            foreach (string file in new[] { "SimsSDL.exe", "SDL3.dll", "Shaders/sprite.vert.spv", "Packs/pack.json", "lang/en.json" })
                 Assert.Equal(locked ? "old" : "new", File.ReadAllText(Path.Combine(root, file)));
         }
         finally
@@ -331,8 +331,9 @@ public sealed class ClientUpdaterTests
     private static void WriteWindowsPayload(string root, string version)
     {
         Directory.CreateDirectory(Path.Combine(root, "Packs"));
+        Directory.CreateDirectory(Path.Combine(root, "lang"));
         Directory.CreateDirectory(Path.Combine(root, "Shaders"));
-        foreach (string file in new[] { "SimsSDL.exe", "SDL3.dll", "Packs/pack.json" })
+        foreach (string file in new[] { "SimsSDL.exe", "SDL3.dll", "Packs/pack.json", "lang/en.json" })
             File.WriteAllText(Path.Combine(root, file), version);
         foreach (string shader in new[] { "sprite.vert", "sprite.frag" })
         foreach (string format in new[] { "spv", "dxbc", "dxil" })

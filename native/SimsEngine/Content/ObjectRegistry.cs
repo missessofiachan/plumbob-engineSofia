@@ -266,7 +266,7 @@ public sealed class ObjectRegistry
             {
                 var file = IffFile.OpenLazyReadOnly(path);
                 if (file.Find(ResourceType.Parse("PVAR"), 1) is { } link &&
-                    ObjectVariant.Resolve(file, link, _byGuid) is { } variant)
+                    ObjectVariant.Resolve(file, link, _byGuid, _entries) is { } variant)
                     RegisterFile(variant, file.Source, ObjectScan.Downloads);
             }
             catch (Exception error) when (error is ResourceFormatException or IOException or UnauthorizedAccessException)
@@ -562,7 +562,7 @@ public sealed class ObjectRegistry
         }
         foreach (var (file, link) in variants)
         {
-            if (ObjectVariant.Resolve(file, link, byGuid) is { } variant)
+            if (ObjectVariant.Resolve(file, link, byGuid, entries) is { } variant)
                 RegisterFile(ObjectScan.Downloads, file.Source, variant);
             else unreadable.Add((file.Source, "Missing or incompatible object template"));
         }
@@ -576,7 +576,7 @@ public sealed class ObjectRegistry
                 var bytes = new byte[stream.Length];
                 stream.ReadExactly(bytes);
                 var file = new IffFile(bytes, name);
-                if (file.Find(ResourceType.Parse("PVAR"), 1) is { } link && ObjectVariant.Resolve(file, link, byGuid) is { } variant)
+                if (file.Find(ResourceType.Parse("PVAR"), 1) is { } link && ObjectVariant.Resolve(file, link, byGuid, entries) is { } variant)
                     RegisterFile(ObjectScan.Embedded, name, variant);
             }
         }

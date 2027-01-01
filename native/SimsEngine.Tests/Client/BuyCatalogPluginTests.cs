@@ -60,13 +60,14 @@ public sealed class BuyCatalogPluginTests
         Assert.Equal("cc-folders", view!.TabId);
         Assert.Equal("Folders", view.TabLabel);
         Assert.Equal("f", view.Hotkey);
-        Assert.True(view.HideMatchedFromStandardCatalog);
+        Assert.False(view.HideMatchedFromStandardCatalog);
 
-        Assert.Equal(4, view.Collections.Length);
-        Assert.Equal(["Downloads", "KitchenSet", "Plants", "UserObjects"], view.Collections.Select(c => c.Label).ToArray());
+        Assert.Equal(5, view.Collections.Length);
+        Assert.Equal(["All custom content", "Downloads", "Kitchen Set", "Plants", "User Objects"], view.Collections.Select(c => c.Label).ToArray());
 
-        var kitchen = view.Collections.Single(c => c.Label == "KitchenSet");
+        var kitchen = view.Collections.Single(c => c.Label == "Kitchen Set");
         Assert.Equal([0x2001u, 0x2002u], kitchen.Guids);
+        Assert.Equal(view.Collections.Skip(1).Sum(c => c.Guids.Length), view.Collections[0].Guids.Length);
         Assert.DoesNotContain(0x1001u, view.Collections.SelectMany(c => c.Guids));
     }
 

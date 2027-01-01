@@ -11,6 +11,7 @@ layout(set = 2, binding = 4) uniform sampler2D simMaskMap;
 layout(set = 2, binding = 5) uniform sampler2D previousLightMap;
 layout(set = 2, binding = 6) uniform sampler2D builtSurfaceMap;
 #include "ambientUniforms.glsl"
+#include "surfaceInterior.glsl"
 layout(location = 0) out vec4 color;
 
 const float DEPTH_UNIT = 27.712813;
@@ -382,7 +383,8 @@ vec4 resolveLight(ivec2 pixel) {
 void main() {
     color = resolveLight(ivec2(gl_FragCoord.xy));
     if (ambient.previousView.z <= 0.0 || color.a < 0.0 || color.a > 1.0) return;
-    vec2 scene = (gl_FragCoord.xy - ambient.view.xy) / ambient.view.z;
+    vec2 inside = surfaceInterior(ivec2(gl_FragCoord.xy), ivec2(ambient.extent.xy) - 1);
+    vec2 scene = (gl_FragCoord.xy + inside - ambient.view.xy) / ambient.view.z;
     vec2 previousPx = scene * ambient.previousView.z + ambient.previousView.xy;
     if (any(lessThan(previousPx, vec2(0.5))) || any(greaterThan(previousPx, ambient.extent.xy - 0.5))) return;
     if (textureSize(simMaskMap, 0).x > 1 && texelFetch(simMaskMap, ivec2(gl_FragCoord.xy), 0).r > 0.0) return;
@@ -390,5 +392,5 @@ void main() {
     if (abs(history.a - color.a) > 0.1) return;
     vec3 delta = history.rgb - color.rgb;
     float difference = max(max(abs(delta.r), abs(delta.g)), abs(delta.b));
-    color.rgb += delta * (0.65 * (1.0 - smoothstep(0.025, 0.10, difference)));
+    color.rgb += delta * (0.92 * (1.0 - smoothstep(0.06, 0.25, difference)));
 }

@@ -86,8 +86,8 @@ struct Ambient
     float4 previousView;
 };
 
-constant spvUnsafeArray<int2, 8> _1854 = spvUnsafeArray<int2, 8>({ int2(-1, 1), int2(4, 1), int2(1, -1), int2(1, 4), int2(-1, 2), int2(4, 2), int2(2, -1), int2(2, 4) });
-constant spvUnsafeArray<int2, 8> _2327 = spvUnsafeArray<int2, 8>({ int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2), int2(2), int2(-2, 2), int2(2, -2), int2(-2) });
+constant spvUnsafeArray<int2, 8> _2023 = spvUnsafeArray<int2, 8>({ int2(-1, 1), int2(4, 1), int2(1, -1), int2(1, 4), int2(-1, 2), int2(4, 2), int2(2, -1), int2(2, 4) });
+constant spvUnsafeArray<int2, 8> _2496 = spvUnsafeArray<int2, 8>({ int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2), int2(2), int2(-2, 2), int2(2, -2), int2(-2) });
 
 struct main0_out
 {
@@ -111,32 +111,32 @@ static inline __attribute__((always_inline))
 float3 lotPoint(thread const float2& scene, thread const float& key, thread const bool& terrain, thread const float2& frame)
 {
     float2 local = scene - frame;
-    float _73;
+    float _87;
     if (terrain)
     {
-        _73 = ((16.0 * key) - local.y) / 40.0;
+        _87 = ((16.0 * key) - local.y) / 40.0;
     }
     else
     {
-        _73 = ((16.0 * key) - local.y) / 52.799999237060546875;
+        _87 = ((16.0 * key) - local.y) / 52.799999237060546875;
     }
-    float h = _73;
-    float _97;
+    float h = _87;
+    float _111;
     if (terrain)
     {
-        _97 = key;
+        _111 = key;
     }
     else
     {
-        _97 = key - (0.800000011920928955078125 * h);
+        _111 = key - (0.800000011920928955078125 * h);
     }
-    float s = _97;
+    float s = _111;
     float u = local.x / 32.0;
     return float3(0.5 * (s + u), 0.5 * (s - u), h);
 }
 
 static inline __attribute__((always_inline))
-SurfaceSample surfaceSampleAt(thread const int2& pixel, thread const bool& hasLift, thread const bool& hasSimMask, constant Ambient& ambient, texture2d<float> depthMap, sampler depthMapSmplr, texture2d<float> liftMap, sampler liftMapSmplr, texture2d<float> groundMap, sampler groundMapSmplr, texture2d<float> builtSurfaceMap, sampler builtSurfaceMapSmplr, texture2d<float> simMaskMap, sampler simMaskMapSmplr)
+SurfaceSample surfaceSampleAt(thread const int2& pixel, thread const bool& hasLift, thread const bool& hasSimMask, constant Ambient& ambient, texture2d<float> depthMap, sampler depthMapSmplr, texture2d<float> groundMap, sampler groundMapSmplr, texture2d<float> builtSurfaceMap, sampler builtSurfaceMapSmplr, texture2d<float> liftMap, sampler liftMapSmplr, texture2d<float> simMaskMap, sampler simMaskMapSmplr)
 {
     SurfaceSample s;
     s.lot = float3(0.0);
@@ -148,26 +148,26 @@ SurfaceSample surfaceSampleAt(thread const int2& pixel, thread const bool& hasLi
     float depth = depthMap.read(uint2(pixel), 0).x;
     bool terrain = depth >= 1.0;
     float scale = fast::max(ambient.view.z, 0.25);
-    float4 _197;
+    float4 _372;
     if (hasLift)
     {
-        _197 = liftMap.read(uint2(pixel), 0);
+        _372 = liftMap.read(uint2(pixel), 0);
     }
     else
     {
-        _197 = float4(0.0);
+        _372 = float4(0.0);
     }
-    float4 lift = _197;
-    bool _214;
+    float4 lift = _372;
+    bool _389;
     if (terrain)
     {
-        _214 = lift.z <= 0.5;
+        _389 = lift.z <= 0.5;
     }
     else
     {
-        _214 = terrain;
+        _389 = terrain;
     }
-    if (_214)
+    if (_389)
     {
         int2 lim = max((int2(ambient.extent.xy) - int2(1)), int2(0));
         int s1 = max(1, int(round(scale * 0.550000011920928955078125)));
@@ -178,26 +178,26 @@ SurfaceSample surfaceSampleAt(thread const int2& pixel, thread const bool& hasLi
             float dR = fast::min(depthMap.read(uint2(clamp(pixel + int2(s1, 0), int2(0), lim)), 0).x, depthMap.read(uint2(clamp(pixel + int2(s2, 0), int2(0), lim)), 0).x);
             float dU = fast::min(depthMap.read(uint2(clamp(pixel - int2(0, s1), int2(0), lim)), 0).x, depthMap.read(uint2(clamp(pixel - int2(0, s2), int2(0), lim)), 0).x);
             float dD = fast::min(depthMap.read(uint2(clamp(pixel + int2(0, s1), int2(0), lim)), 0).x, depthMap.read(uint2(clamp(pixel + int2(0, s2), int2(0), lim)), 0).x);
-            bool _337 = fast::max(dR, fast::max(dU, dD)) < 1.0;
-            bool _346;
-            if (_337)
+            bool _511 = fast::max(dR, fast::max(dU, dD)) < 1.0;
+            bool _520;
+            if (_511)
             {
-                _346 = abs(dL - dR) < 0.00179999996908009052276611328125;
+                _520 = abs(dL - dR) < 0.00179999996908009052276611328125;
             }
             else
             {
-                _346 = _337;
+                _520 = _511;
             }
-            bool _354;
-            if (_346)
+            bool _528;
+            if (_520)
             {
-                _354 = abs(dU - dD) < 0.00179999996908009052276611328125;
+                _528 = abs(dU - dD) < 0.00179999996908009052276611328125;
             }
             else
             {
-                _354 = _346;
+                _528 = _520;
             }
-            if (_354)
+            if (_528)
             {
                 depth = 0.25 * (((dL + dR) + dU) + dD);
                 terrain = false;
@@ -213,16 +213,16 @@ SurfaceSample surfaceSampleAt(thread const int2& pixel, thread const bool& hasLi
         return s;
     }
     float2 scene = ((float2(pixel) + float2(0.5)) - ambient.view.xy) / float2(scale);
-    float _399;
+    float _571;
     if (terrain)
     {
-        _399 = ambient.view.w;
+        _571 = ambient.view.w;
     }
     else
     {
-        _399 = 0.0;
+        _571 = 0.0;
     }
-    float key = ((0.62000000476837158203125 - depth) / 0.0030000000260770320892333984375) + _399;
+    float key = ((0.62000000476837158203125 - depth) / 0.0030000000260770320892333984375) + _571;
     float2 param = scene;
     float param_1 = key;
     bool param_2 = terrain;
@@ -239,17 +239,17 @@ SurfaceSample surfaceSampleAt(thread const int2& pixel, thread const bool& hasLi
         }
         else
         {
-            bool _450 = !terrain;
-            bool _457;
-            if (_450)
+            bool _622 = !terrain;
+            bool _629;
+            if (_622)
             {
-                _457 = lift.z < (-0.00200000009499490261077880859375);
+                _629 = lift.z < (-0.00200000009499490261077880859375);
             }
             else
             {
-                _457 = _450;
+                _629 = _622;
             }
-            if (_457)
+            if (_629)
             {
                 s.soft = fast::clamp(-lift.z, 0.0, 1.0);
             }
@@ -287,50 +287,50 @@ bool reconstructPlane(thread const SurfaceSample& c, thread const SurfaceSample&
 {
     outN = float3(0.0, 0.0, 1.0);
     float maxStep = ((0.300000011920928955078125 * pStep) / fast::max(scale, 0.3499999940395355224609375)) + 0.119999997317790985107421875;
-    bool _551 = l.cls == c.cls;
-    bool _562;
-    if (_551)
+    bool _721 = l.cls == c.cls;
+    bool _732;
+    if (_721)
     {
-        _562 = length(c.lot - l.lot) < maxStep;
+        _732 = length(c.lot - l.lot) < maxStep;
     }
     else
     {
-        _562 = _551;
+        _732 = _721;
     }
-    bool lOk = _562;
-    bool _568 = r.cls == c.cls;
-    bool _579;
-    if (_568)
+    bool lOk = _732;
+    bool _738 = r.cls == c.cls;
+    bool _749;
+    if (_738)
     {
-        _579 = length(r.lot - c.lot) < maxStep;
+        _749 = length(r.lot - c.lot) < maxStep;
     }
     else
     {
-        _579 = _568;
+        _749 = _738;
     }
-    bool rOk = _579;
-    bool _585 = u.cls == c.cls;
-    bool _596;
-    if (_585)
+    bool rOk = _749;
+    bool _755 = u.cls == c.cls;
+    bool _766;
+    if (_755)
     {
-        _596 = length(c.lot - u.lot) < maxStep;
+        _766 = length(c.lot - u.lot) < maxStep;
     }
     else
     {
-        _596 = _585;
+        _766 = _755;
     }
-    bool uOk = _596;
-    bool _602 = d.cls == c.cls;
-    bool _613;
-    if (_602)
+    bool uOk = _766;
+    bool _772 = d.cls == c.cls;
+    bool _783;
+    if (_772)
     {
-        _613 = length(d.lot - c.lot) < maxStep;
+        _783 = length(d.lot - c.lot) < maxStep;
     }
     else
     {
-        _613 = _602;
+        _783 = _772;
     }
-    bool dOk = _613;
+    bool dOk = _783;
     if (!(((lOk && rOk) && uOk) && dOk))
     {
         return false;
@@ -365,54 +365,54 @@ float effectiveDepthDelta(thread const SurfaceSample& here, thread const Surface
         return rawDz + (8.0 * localTol);
     }
     float minSoft = fast::min(here.soft, tap.soft);
-    bool _742;
+    bool _912;
     if (isPlanar)
     {
-        _742 = tap.cls == here.cls;
+        _912 = tap.cls == here.cls;
     }
     else
     {
-        _742 = isPlanar;
+        _912 = isPlanar;
     }
-    if (_742)
+    if (_912)
     {
         float planeDist = abs(dot(nLot, tap.lot - here.lot));
         float maxInPlane = (length(deltaPx) / (13.5 * fast::max(scale, 0.25))) + 0.119999997317790985107421875;
         float excess3D = fast::max(0.0, length(tap.lot - here.lot) - maxInPlane);
         return ((planeDist * 2.150000095367431640625) + (excess3D * 1.85000002384185791015625)) * 27.7128124237060546875;
     }
-    bool _785 = here.cls >= 1;
-    bool _791;
-    if (_785)
+    bool _955 = here.cls >= 1;
+    bool _961;
+    if (_955)
     {
-        _791 = tap.cls >= 1;
+        _961 = tap.cls >= 1;
     }
     else
     {
-        _791 = _785;
+        _961 = _955;
     }
-    bool snowVsTerrain = _791;
-    float _801;
+    bool snowVsTerrain = _961;
+    float _971;
     if ((tap.cls != here.cls) && (!snowVsTerrain))
     {
-        _801 = (1.5499999523162841796875 * localTol) * (1.0 - smoothstep(0.100000001490116119384765625, 0.550000011920928955078125, minSoft));
+        _971 = (1.5499999523162841796875 * localTol) * (1.0 - smoothstep(0.100000001490116119384765625, 0.550000011920928955078125, minSoft));
     }
     else
     {
-        _801 = 0.0;
+        _971 = 0.0;
     }
-    float clsPenalty = _801;
-    bool _819 = min(here.cls, tap.cls) == 0;
-    bool _828;
-    if (_819)
+    float clsPenalty = _971;
+    bool _988 = min(here.cls, tap.cls) == 0;
+    bool _997;
+    if (_988)
     {
-        _828 = max(here.cls, tap.cls) == 2;
+        _997 = max(here.cls, tap.cls) == 2;
     }
     else
     {
-        _828 = _819;
+        _997 = _988;
     }
-    if (_828)
+    if (_997)
     {
         clsPenalty = 8.0 * localTol;
     }
@@ -420,7 +420,7 @@ float effectiveDepthDelta(thread const SurfaceSample& here, thread const Surface
 }
 
 static inline __attribute__((always_inline))
-float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture2d<float> depthMap, sampler depthMapSmplr, texture2d<float> liftMap, sampler liftMapSmplr, texture2d<float> groundMap, sampler groundMapSmplr, texture2d<float> builtSurfaceMap, sampler builtSurfaceMapSmplr, texture2d<float> simMaskMap, sampler simMaskMapSmplr, texture2d<float> ambientMap, sampler ambientMapSmplr)
+float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture2d<float> depthMap, sampler depthMapSmplr, texture2d<float> groundMap, sampler groundMapSmplr, texture2d<float> builtSurfaceMap, sampler builtSurfaceMapSmplr, texture2d<float> liftMap, sampler liftMapSmplr, texture2d<float> simMaskMap, sampler simMaskMapSmplr, texture2d<float> ambientMap, sampler ambientMapSmplr)
 {
     int2 limit = int2(ambient.extent.xy) - int2(1);
     if (any(pixel > limit))
@@ -431,16 +431,16 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
     bool hasSimMask = int2(simMaskMap.get_width(), simMaskMap.get_height()).x > 1;
     float scale = fast::max(ambient.view.z, 0.25);
     float tolerance = mix(3.2000000476837158203125, 8.5, fast::clamp((1.5 - ambient.view.z) / 1.0, 0.0, 1.0));
-    float _884;
+    float _1053;
     if (ambient.extent.w > 0.5)
     {
-        _884 = ambient.extent.w;
+        _1053 = ambient.extent.w;
     }
     else
     {
-        _884 = 1.0;
+        _1053 = 1.0;
     }
-    float ambScale = _884;
+    float ambScale = _1053;
     float3 total = float3(0.0);
     float weight = 0.0;
     if (ambScale > 1.5)
@@ -523,42 +523,42 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
         float3 span = maxC - minC;
         float maxSpan = fast::max(span.x, fast::max(span.y, span.z));
         float dC = depthMap.read(uint2(pixel), 0).x;
-        bool _1210;
+        bool _1379;
         if (hasLift)
         {
-            _1210 = liftMap.read(uint2(pixel), 0).z > 0.5;
+            _1379 = liftMap.read(uint2(pixel), 0).z > 0.5;
         }
         else
         {
-            _1210 = hasLift;
+            _1379 = hasLift;
         }
-        bool snow = _1210;
+        bool snow = _1379;
         if (maxSpan <= 0.0024999999441206455230712890625)
         {
-            bool _1217 = dC >= 1.0;
-            bool _1226;
-            if (_1217)
+            bool _1386 = dC >= 1.0;
+            bool _1395;
+            if (_1386)
             {
-                _1226 = groundMap.read(uint2(pixel), 0).x >= 1.0;
+                _1395 = groundMap.read(uint2(pixel), 0).x >= 1.0;
             }
             else
             {
-                _1226 = _1217;
+                _1395 = _1386;
             }
-            if (_1226)
+            if (_1395)
             {
                 return float4(0.5, 0.5, 0.5, -1.0);
             }
-            float _1232;
+            float _1401;
             if (snow)
             {
-                _1232 = 2.0;
+                _1401 = 2.0;
             }
             else
             {
-                _1232 = float(dC >= 1.0);
+                _1401 = float(dC >= 1.0);
             }
-            return float4(biCol, _1232);
+            return float4(biCol, _1401);
         }
         int2 pTL = clamp(pixel + int2(-3), int2(0), limit);
         int2 pTR = clamp(pixel + int2(3, -3), int2(0), limit);
@@ -584,63 +584,63 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
         }
         else
         {
-            bool _1360 = maxSpan <= 0.008000000379979610443115234375;
-            bool _1373;
-            if (_1360)
+            bool _1529 = maxSpan <= 0.008000000379979610443115234375;
+            bool _1542;
+            if (_1529)
             {
-                _1373 = fast::max(dC, fast::max(fast::max(dTL, dTR), fast::max(dBL, dBR))) < 1.0;
+                _1542 = fast::max(dC, fast::max(fast::max(dTL, dTR), fast::max(dBL, dBR))) < 1.0;
             }
             else
             {
-                _1373 = _1360;
+                _1542 = _1529;
             }
-            bool _1385;
-            if (_1373)
+            bool _1554;
+            if (_1542)
             {
-                _1385 = abs((0.5 * (dTL + dBR)) - dC) < 0.00011999999696854501962661743164062;
-            }
-            else
-            {
-                _1385 = _1373;
-            }
-            bool _1396;
-            if (_1385)
-            {
-                _1396 = abs((0.5 * (dTR + dBL)) - dC) < 0.00011999999696854501962661743164062;
+                _1554 = abs((0.5 * (dTL + dBR)) - dC) < 0.00011999999696854501962661743164062;
             }
             else
             {
-                _1396 = _1385;
+                _1554 = _1542;
             }
-            bool _1410;
-            if (_1396)
+            bool _1565;
+            if (_1554)
             {
-                _1410 = fast::max(abs(dBR - dTL), abs(dBL - dTR)) < 0.00200000009499490261077880859375;
+                _1565 = abs((0.5 * (dTR + dBL)) - dC) < 0.00011999999696854501962661743164062;
             }
             else
             {
-                _1410 = _1396;
+                _1565 = _1554;
             }
-            bool _1426;
-            if (_1410)
+            bool _1579;
+            if (_1565)
             {
-                bool _1414 = !hasSimMask;
-                bool _1425;
-                if (!_1414)
+                _1579 = fast::max(abs(dBR - dTL), abs(dBL - dTR)) < 0.00200000009499490261077880859375;
+            }
+            else
+            {
+                _1579 = _1565;
+            }
+            bool _1595;
+            if (_1579)
+            {
+                bool _1583 = !hasSimMask;
+                bool _1594;
+                if (!_1583)
                 {
-                    _1425 = simMaskMap.read(uint2(pixel), 0).x <= 0.001000000047497451305389404296875;
+                    _1594 = simMaskMap.read(uint2(pixel), 0).x <= 0.001000000047497451305389404296875;
                 }
                 else
                 {
-                    _1425 = _1414;
+                    _1594 = _1583;
                 }
-                _1426 = _1425;
+                _1595 = _1594;
             }
             else
             {
-                _1426 = _1410;
+                _1595 = _1579;
             }
-            if (_1426 && (radWeight > 9.9999997473787516355514526367188e-05))
+            if (_1595 && (radWeight > 9.9999997473787516355514526367188e-05))
             {
                 if (!hasLift)
                 {
@@ -649,58 +649,58 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
                 float4 lC = liftMap.read(uint2(pixel), 0);
                 float4 lTL = liftMap.read(uint2(pTL), 0);
                 float4 lBR = liftMap.read(uint2(pBR), 0);
-                bool _1462 = lC.z <= 0.5;
-                bool _1468;
-                if (_1462)
+                bool _1631 = lC.z <= 0.5;
+                bool _1637;
+                if (_1631)
                 {
-                    _1468 = lTL.z <= 0.5;
+                    _1637 = lTL.z <= 0.5;
                 }
                 else
                 {
-                    _1468 = _1462;
+                    _1637 = _1631;
                 }
-                bool _1474;
-                if (_1468)
+                bool _1643;
+                if (_1637)
                 {
-                    _1474 = lBR.z <= 0.5;
+                    _1643 = lBR.z <= 0.5;
                 }
                 else
                 {
-                    _1474 = _1468;
+                    _1643 = _1637;
                 }
-                if (_1474)
+                if (_1643)
                 {
                     return float4(radTotal / float3(radWeight), 0.0);
                 }
-                bool _1488 = lC.z > 0.5;
-                bool _1494;
-                if (_1488)
+                bool _1657 = lC.z > 0.5;
+                bool _1663;
+                if (_1657)
                 {
-                    _1494 = lTL.z > 0.5;
+                    _1663 = lTL.z > 0.5;
                 }
                 else
                 {
-                    _1494 = _1488;
+                    _1663 = _1657;
                 }
-                bool _1500;
-                if (_1494)
+                bool _1669;
+                if (_1663)
                 {
-                    _1500 = lBR.z > 0.5;
+                    _1669 = lBR.z > 0.5;
                 }
                 else
                 {
-                    _1500 = _1494;
+                    _1669 = _1663;
                 }
-                bool _1518;
-                if (_1500)
+                bool _1687;
+                if (_1669)
                 {
-                    _1518 = fast::max(abs(lTL.y - lC.y), abs(lBR.y - lC.y)) < 0.0599999986588954925537109375;
+                    _1687 = fast::max(abs(lTL.y - lC.y), abs(lBR.y - lC.y)) < 0.0599999986588954925537109375;
                 }
                 else
                 {
-                    _1518 = _1500;
+                    _1687 = _1669;
                 }
-                if (_1518)
+                if (_1687)
                 {
                     return float4(radTotal / float3(radWeight), 2.0);
                 }
@@ -709,37 +709,37 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
         int2 param_3 = pixel;
         bool param_4 = hasLift;
         bool param_5 = hasSimMask;
-        SurfaceSample here = surfaceSampleAt(param_3, param_4, param_5, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+        SurfaceSample here = surfaceSampleAt(param_3, param_4, param_5, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
         if (here.cls < 0)
         {
             return float4(0.5, 0.5, 0.5, -1.0);
         }
-        int _1548;
+        int _1717;
         if (here.cls == 0)
         {
-            _1548 = max(1, int(ceil(scale * 1.14999997615814208984375)));
+            _1717 = max(1, int(ceil(scale * 1.14999997615814208984375)));
         }
         else
         {
-            _1548 = 1;
+            _1717 = 1;
         }
-        int pStep = _1548;
+        int pStep = _1717;
         int2 param_6 = clamp(pixel + int2(-pStep, 0), int2(0), limit);
         bool param_7 = hasLift;
         bool param_8 = hasSimMask;
-        SurfaceSample sL = surfaceSampleAt(param_6, param_7, param_8, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+        SurfaceSample sL = surfaceSampleAt(param_6, param_7, param_8, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
         int2 param_9 = clamp(pixel + int2(pStep, 0), int2(0), limit);
         bool param_10 = hasLift;
         bool param_11 = hasSimMask;
-        SurfaceSample sR = surfaceSampleAt(param_9, param_10, param_11, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+        SurfaceSample sR = surfaceSampleAt(param_9, param_10, param_11, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
         int2 param_12 = clamp(pixel + int2(0, -pStep), int2(0), limit);
         bool param_13 = hasLift;
         bool param_14 = hasSimMask;
-        SurfaceSample sU = surfaceSampleAt(param_12, param_13, param_14, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+        SurfaceSample sU = surfaceSampleAt(param_12, param_13, param_14, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
         int2 param_15 = clamp(pixel + int2(0, pStep), int2(0), limit);
         bool param_16 = hasLift;
         bool param_17 = hasSimMask;
-        SurfaceSample sD = surfaceSampleAt(param_15, param_16, param_17, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+        SurfaceSample sD = surfaceSampleAt(param_15, param_16, param_17, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
         SurfaceSample param_18 = here;
         SurfaceSample param_19 = sL;
         SurfaceSample param_20 = sR;
@@ -748,15 +748,15 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
         float param_23 = scale;
         float param_24 = float(pStep);
         float3 param_25;
-        bool _1630 = reconstructPlane(param_18, param_19, param_20, param_21, param_22, param_23, param_24, param_25);
+        bool _1799 = reconstructPlane(param_18, param_19, param_20, param_21, param_22, param_23, param_24, param_25);
         float3 nLot = param_25;
-        bool isPlanar = _1630;
+        bool isPlanar = _1799;
         float bestDz = 1000000000.0;
         float maxTapZ = -1000000000.0;
         float bestLuma = -1.0;
         float3 bestColor = float3(0.5);
         float3 brightColor = c00;
-        float _1785;
+        float _1954;
         for (int y_1 = 0; y_1 < 4; y_1++)
         {
             for (int x_1 = 0; x_1 < 4; x_1++)
@@ -775,7 +775,7 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
                 int2 param_28 = fullTap_1;
                 bool param_29 = hasLift;
                 bool param_30 = hasSimMask;
-                SurfaceSample tap = surfaceSampleAt(param_28, param_29, param_30, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+                SurfaceSample tap = surfaceSampleAt(param_28, param_29, param_30, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
                 if (tap.cls < 0)
                 {
                     continue;
@@ -803,25 +803,25 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
                     bestColor = tapCol;
                 }
                 float spatialW = (uDist_1 * uDist_1) * (3.0 - (2.0 * uDist_1));
-                bool _1778 = here.cls == 0;
-                bool _1784;
-                if (_1778)
+                bool _1947 = here.cls == 0;
+                bool _1953;
+                if (_1947)
                 {
-                    _1784 = tap.cls == 0;
+                    _1953 = tap.cls == 0;
                 }
                 else
                 {
-                    _1784 = _1778;
+                    _1953 = _1947;
                 }
-                if (_1784)
+                if (_1953)
                 {
-                    _1785 = (0.2800000011920928955078125 * smoothstep(0.60000002384185791015625, 0.89999997615814208984375, uDist_1)) * (1.0 - smoothstep(5.0, 18.0, dz));
+                    _1954 = (0.2800000011920928955078125 * smoothstep(0.60000002384185791015625, 0.89999997615814208984375, uDist_1)) * (1.0 - smoothstep(5.0, 18.0, dz));
                 }
                 else
                 {
-                    _1785 = 0.0;
+                    _1954 = 0.0;
                 }
-                float creaseAA = _1785;
+                float creaseAA = _1954;
                 float w = fast::max(exp((-dz) / localTol), creaseAA) * spatialW;
                 total += (tapCol * w);
                 weight += w;
@@ -832,7 +832,7 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
             float rOuter = 2.849999904632568359375 * ambScale;
             for (int i = 0; i < 8; i++)
             {
-                int2 ambTap_2 = clamp(baseAmb + _1854[i], int2(0), ambLimit);
+                int2 ambTap_2 = clamp(baseAmb + _2023[i], int2(0), ambLimit);
                 float2 param_38 = float2(ambTap_2);
                 float param_39 = ambScale;
                 int2 fullTap_2 = clamp(int2(termPixel(param_38, param_39, ambient)), int2(0), limit);
@@ -846,7 +846,7 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
                 int2 param_40 = fullTap_2;
                 bool param_41 = hasLift;
                 bool param_42 = hasSimMask;
-                SurfaceSample tap_1 = surfaceSampleAt(param_40, param_41, param_42, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+                SurfaceSample tap_1 = surfaceSampleAt(param_40, param_41, param_42, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
                 if (tap_1.cls < 0)
                 {
                     continue;
@@ -873,60 +873,60 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
             }
         }
         float3 fallbackCol = select(bestColor, brightColor, bool3((here.z - maxTapZ) > (2.5 * tolerance)));
-        float3 _1992;
+        float3 _2161;
         if (weight > 9.9999997473787516355514526367188e-05)
         {
-            _1992 = total / float3(weight);
+            _2161 = total / float3(weight);
         }
         else
         {
-            _1992 = fallbackCol;
+            _2161 = fallbackCol;
         }
-        float3 resolved = _1992;
+        float3 resolved = _2161;
         return float4(resolved, float(here.cls));
     }
     int2 param_50 = pixel;
     bool param_51 = hasLift;
     bool param_52 = hasSimMask;
-    SurfaceSample here_1 = surfaceSampleAt(param_50, param_51, param_52, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+    SurfaceSample here_1 = surfaceSampleAt(param_50, param_51, param_52, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
     if (here_1.cls < 0)
     {
         return float4(0.5, 0.5, 0.5, -1.0);
     }
     int gIdx = 0;
     spvUnsafeArray<SurfaceSample, 9> grid;
-    SurfaceSample _2053;
+    SurfaceSample _2222;
     for (int y_2 = -1; y_2 <= 1; y_2++)
     {
         for (int x_2 = -1; x_2 <= 1; x_2++)
         {
-            int _2046 = gIdx;
-            gIdx = _2046 + 1;
+            int _2215 = gIdx;
+            gIdx = _2215 + 1;
             if ((x_2 == 0) && (y_2 == 0))
             {
-                _2053 = here_1;
+                _2222 = here_1;
             }
             else
             {
                 int2 param_53 = clamp(pixel + int2(x_2, y_2), int2(0), limit);
                 bool param_54 = hasLift;
                 bool param_55 = hasSimMask;
-                _2053 = surfaceSampleAt(param_53, param_54, param_55, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+                _2222 = surfaceSampleAt(param_53, param_54, param_55, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
             }
-            grid[_2046] = _2053;
+            grid[_2215] = _2222;
         }
     }
-    int _2081;
+    int _2250;
     if (here_1.cls == 0)
     {
-        _2081 = max(1, int(ceil(scale * 1.14999997615814208984375)));
+        _2250 = max(1, int(ceil(scale * 1.14999997615814208984375)));
     }
     else
     {
-        _2081 = 1;
+        _2250 = 1;
     }
-    int pStep1 = _2081;
-    bool _2094;
+    int pStep1 = _2250;
+    bool _2263;
     float3 nLot_1;
     if (pStep1 == 1)
     {
@@ -938,9 +938,9 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
         float param_61 = scale;
         float param_62 = 1.0;
         float3 param_63;
-        bool _2117 = reconstructPlane(param_56, param_57, param_58, param_59, param_60, param_61, param_62, param_63);
+        bool _2286 = reconstructPlane(param_56, param_57, param_58, param_59, param_60, param_61, param_62, param_63);
         nLot_1 = param_63;
-        _2094 = _2117;
+        _2263 = _2286;
     }
     else
     {
@@ -957,37 +957,37 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
         bool param_74 = hasLift;
         bool param_75 = hasSimMask;
         SurfaceSample param_76 = here_1;
-        SurfaceSample param_77 = surfaceSampleAt(param_64, param_65, param_66, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
-        SurfaceSample param_78 = surfaceSampleAt(param_67, param_68, param_69, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
-        SurfaceSample param_79 = surfaceSampleAt(param_70, param_71, param_72, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
-        SurfaceSample param_80 = surfaceSampleAt(param_73, param_74, param_75, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+        SurfaceSample param_77 = surfaceSampleAt(param_64, param_65, param_66, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
+        SurfaceSample param_78 = surfaceSampleAt(param_67, param_68, param_69, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
+        SurfaceSample param_79 = surfaceSampleAt(param_70, param_71, param_72, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
+        SurfaceSample param_80 = surfaceSampleAt(param_73, param_74, param_75, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
         float param_81 = scale;
         float param_82 = float(pStep1);
         float3 param_83;
-        bool _2182 = reconstructPlane(param_76, param_77, param_78, param_79, param_80, param_81, param_82, param_83);
+        bool _2351 = reconstructPlane(param_76, param_77, param_78, param_79, param_80, param_81, param_82, param_83);
         nLot_1 = param_83;
-        _2094 = _2182;
+        _2263 = _2351;
     }
-    bool isPlanar_1 = _2094;
-    float _2189;
+    bool isPlanar_1 = _2263;
+    float _2358;
     if (here_1.cls == 0)
     {
-        _2189 = fast::max(tolerance * 2.099999904632568359375, 9.5);
+        _2358 = fast::max(tolerance * 2.099999904632568359375, 9.5);
     }
     else
     {
-        _2189 = tolerance;
+        _2358 = tolerance;
     }
-    float baseTol1 = _2189;
+    float baseTol1 = _2358;
     gIdx = 0;
     for (int y_3 = -1; y_3 <= 1; y_3++)
     {
         for (int x_3 = -1; x_3 <= 1; x_3++)
         {
             int2 tapPx = clamp(pixel + int2(x_3, y_3), int2(0), limit);
-            int _2225 = gIdx;
-            gIdx = _2225 + 1;
-            SurfaceSample tap_2 = grid[_2225];
+            int _2394 = gIdx;
+            gIdx = _2394 + 1;
+            SurfaceSample tap_2 = grid[_2394];
             if (tap_2.cls < 0)
             {
                 continue;
@@ -1011,13 +1011,13 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
     {
         for (int i_1 = 0; i_1 < 8; i_1++)
         {
-            float d2 = float((_2327[i_1].x * _2327[i_1].x) + (_2327[i_1].y * _2327[i_1].y));
+            float d2 = float((_2496[i_1].x * _2496[i_1].x) + (_2496[i_1].y * _2496[i_1].y));
             float outerSpatial = outerFade * exp((-d2) / 3.400000095367431640625);
-            int2 tapPx_1 = clamp(pixel + _2327[i_1], int2(0), limit);
+            int2 tapPx_1 = clamp(pixel + _2496[i_1], int2(0), limit);
             int2 param_91 = tapPx_1;
             bool param_92 = hasLift;
             bool param_93 = hasSimMask;
-            SurfaceSample tap_3 = surfaceSampleAt(param_91, param_92, param_93, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr);
+            SurfaceSample tap_3 = surfaceSampleAt(param_91, param_92, param_93, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr);
             if (tap_3.cls < 0)
             {
                 continue;
@@ -1027,7 +1027,7 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
             SurfaceSample param_95 = tap_3;
             bool param_96 = isPlanar_1;
             float3 param_97 = nLot_1;
-            float2 param_98 = float2(_2327[i_1]);
+            float2 param_98 = float2(_2496[i_1]);
             float param_99 = scale;
             float param_100 = localTol_3;
             float dz_3 = effectiveDepthDelta(param_94, param_95, param_96, param_97, param_98, param_99, param_100);
@@ -1036,74 +1036,153 @@ float4 resolveLight(thread const int2& pixel, constant Ambient& ambient, texture
             weight += w_3;
         }
     }
-    float3 _2434;
+    float3 _2603;
     if (weight > 9.9999997473787516355514526367188e-05)
     {
-        _2434 = total / float3(weight);
+        _2603 = total / float3(weight);
     }
     else
     {
-        _2434 = ambientMap.read(uint2(pixel), 0).xyz;
+        _2603 = ambientMap.read(uint2(pixel), 0).xyz;
     }
-    float3 outCol = _2434;
+    float3 outCol = _2603;
     return float4(outCol, float(here_1.cls));
+}
+
+static inline __attribute__((always_inline))
+bool sameSurface(thread const int2& at, thread const bool& ground, thread const float& depth, thread const float4& surface, thread const float& reach, texture2d<float> depthMap, sampler depthMapSmplr, texture2d<float> groundMap, sampler groundMapSmplr, texture2d<float> builtSurfaceMap, sampler builtSurfaceMapSmplr)
+{
+    float other = depthMap.read(uint2(at), 0).x;
+    if ((other >= 1.0) != ground)
+    {
+        return false;
+    }
+    if (ground)
+    {
+        other = groundMap.read(uint2(at), 0).x;
+    }
+    bool _201 = abs(other - depth) <= reach;
+    bool _217;
+    if (_201)
+    {
+        _217 = all(abs(builtSurfaceMap.read(uint2(at), 0) - surface) < float4(0.119999997317790985107421875));
+    }
+    else
+    {
+        _217 = _201;
+    }
+    return _217;
+}
+
+static inline __attribute__((always_inline))
+float2 surfaceInterior(thread const int2& pixel, thread const int2& limit, constant Ambient& ambient, texture2d<float> depthMap, sampler depthMapSmplr, texture2d<float> groundMap, sampler groundMapSmplr, texture2d<float> builtSurfaceMap, sampler builtSurfaceMapSmplr)
+{
+    float4 surface = builtSurfaceMap.read(uint2(pixel), 0);
+    float depth = depthMap.read(uint2(pixel), 0).x;
+    bool ground = depth >= 1.0;
+    if (ground)
+    {
+        depth = groundMap.read(uint2(pixel), 0).x;
+    }
+    float reach = 0.0030000000260770320892333984375 * (0.119999997317790985107421875 + (0.100000001490116119384765625 / fast::max(ambient.view.z, 0.25)));
+    float2 offset = float2(0.0);
+    int2 param = min((pixel + int2(1, 0)), limit);
+    bool param_1 = ground;
+    float param_2 = depth;
+    float4 param_3 = surface;
+    float param_4 = reach;
+    if (sameSurface(param, param_1, param_2, param_3, param_4, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr))
+    {
+        offset.x += 1.0;
+    }
+    int2 param_5 = max((pixel - int2(1, 0)), int2(0));
+    bool param_6 = ground;
+    float param_7 = depth;
+    float4 param_8 = surface;
+    float param_9 = reach;
+    if (sameSurface(param_5, param_6, param_7, param_8, param_9, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr))
+    {
+        offset.x -= 1.0;
+    }
+    int2 param_10 = min((pixel + int2(0, 1)), limit);
+    bool param_11 = ground;
+    float param_12 = depth;
+    float4 param_13 = surface;
+    float param_14 = reach;
+    if (sameSurface(param_10, param_11, param_12, param_13, param_14, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr))
+    {
+        offset.y += 1.0;
+    }
+    int2 param_15 = max((pixel - int2(0, 1)), int2(0));
+    bool param_16 = ground;
+    float param_17 = depth;
+    float4 param_18 = surface;
+    float param_19 = reach;
+    if (sameSurface(param_15, param_16, param_17, param_18, param_19, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr))
+    {
+        offset.y -= 1.0;
+    }
+    return offset;
 }
 
 fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<float> ambientMap [[texture(0)]], texture2d<float> depthMap [[texture(1)]], texture2d<float> groundMap [[texture(2)]], texture2d<float> liftMap [[texture(3)]], texture2d<float> simMaskMap [[texture(4)]], texture2d<float> previousLightMap [[texture(5)]], texture2d<float> builtSurfaceMap [[texture(6)]], sampler ambientMapSmplr [[sampler(0)]], sampler depthMapSmplr [[sampler(1)]], sampler groundMapSmplr [[sampler(2)]], sampler liftMapSmplr [[sampler(3)]], sampler simMaskMapSmplr [[sampler(4)]], sampler previousLightMapSmplr [[sampler(5)]], sampler builtSurfaceMapSmplr [[sampler(6)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
     int2 param = int2(gl_FragCoord.xy);
-    out.color = resolveLight(param, ambient, depthMap, depthMapSmplr, liftMap, liftMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, simMaskMap, simMaskMapSmplr, ambientMap, ambientMapSmplr);
-    bool _2470 = ambient.previousView.z <= 0.0;
-    bool _2478;
-    if (!_2470)
+    out.color = resolveLight(param, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr, liftMap, liftMapSmplr, simMaskMap, simMaskMapSmplr, ambientMap, ambientMapSmplr);
+    bool _2639 = ambient.previousView.z <= 0.0;
+    bool _2647;
+    if (!_2639)
     {
-        _2478 = out.color.w < 0.0;
+        _2647 = out.color.w < 0.0;
     }
     else
     {
-        _2478 = _2470;
+        _2647 = _2639;
     }
-    bool _2485;
-    if (!_2478)
+    bool _2654;
+    if (!_2647)
     {
-        _2485 = out.color.w > 1.0;
+        _2654 = out.color.w > 1.0;
     }
     else
     {
-        _2485 = _2478;
+        _2654 = _2647;
     }
-    if (_2485)
+    if (_2654)
     {
         return out;
     }
-    float2 scene = (gl_FragCoord.xy - ambient.view.xy) / float2(ambient.view.z);
+    int2 param_1 = int2(gl_FragCoord.xy);
+    int2 param_2 = int2(ambient.extent.xy) - int2(1);
+    float2 inside = surfaceInterior(param_1, param_2, ambient, depthMap, depthMapSmplr, groundMap, groundMapSmplr, builtSurfaceMap, builtSurfaceMapSmplr);
+    float2 scene = ((gl_FragCoord.xy + inside) - ambient.view.xy) / float2(ambient.view.z);
     float2 previousPx = (scene * ambient.previousView.z) + ambient.previousView.xy;
-    bool _2512 = any(previousPx < float2(0.5));
-    bool _2524;
-    if (!_2512)
+    bool _2696 = any(previousPx < float2(0.5));
+    bool _2708;
+    if (!_2696)
     {
-        _2524 = any(previousPx > (ambient.extent.xy - float2(0.5)));
+        _2708 = any(previousPx > (ambient.extent.xy - float2(0.5)));
     }
     else
     {
-        _2524 = _2512;
+        _2708 = _2696;
     }
-    if (_2524)
+    if (_2708)
     {
         return out;
     }
-    bool _2532 = int2(simMaskMap.get_width(), simMaskMap.get_height()).x > 1;
-    bool _2543;
-    if (_2532)
+    bool _2716 = int2(simMaskMap.get_width(), simMaskMap.get_height()).x > 1;
+    bool _2727;
+    if (_2716)
     {
-        _2543 = simMaskMap.read(uint2(int2(gl_FragCoord.xy)), 0).x > 0.0;
+        _2727 = simMaskMap.read(uint2(int2(gl_FragCoord.xy)), 0).x > 0.0;
     }
     else
     {
-        _2543 = _2532;
+        _2727 = _2716;
     }
-    if (_2543)
+    if (_2727)
     {
         return out;
     }
@@ -1114,10 +1193,10 @@ fragment main0_out main0(constant Ambient& ambient [[buffer(0)]], texture2d<floa
     }
     float3 delta = history.xyz - out.color.xyz;
     float difference = fast::max(fast::max(abs(delta.x), abs(delta.y)), abs(delta.z));
-    float4 _2591 = out.color;
-    float3 _2593 = _2591.xyz + (delta * (0.64999997615814208984375 * (1.0 - smoothstep(0.02500000037252902984619140625, 0.100000001490116119384765625, difference))));
-    out.color.x = _2593.x;
-    out.color.y = _2593.y;
-    out.color.z = _2593.z;
+    float4 _2775 = out.color;
+    float3 _2777 = _2775.xyz + (delta * (0.920000016689300537109375 * (1.0 - smoothstep(0.0599999986588954925537109375, 0.25, difference))));
+    out.color.x = _2777.x;
+    out.color.y = _2777.y;
+    out.color.z = _2777.z;
     return out;
 }

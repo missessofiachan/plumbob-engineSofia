@@ -2532,7 +2532,7 @@ public sealed partial class LotRenderer
                 numTargets = 2;
             }
 
-            nint pass = SDL_BeginGPURenderPass(command, colorTargets, numTargets, null);
+            nint pass = SDL_BeginGPURenderPass(command, colorTargets, numTargets, null, Path.GetFileNameWithoutExtension(fragmentShaderResource));
             if (pass == 0)
                 throw new SDLError("SDL_BeginGPURenderPass");
 
@@ -2714,6 +2714,9 @@ public sealed partial class LotRenderer
         }
         return lights;
     }
+
+    private const int MaxMovedBoxes = 6;
+    private const float MovedBoxSlack = 1600f;
 
     private HighlightSurface EncodePluginRenderStages(
         nint command,
@@ -3118,7 +3121,7 @@ public sealed partial class LotRenderer
                     for (int j = i + 1; j < boxes.Count; j++)
                     {
                         Vector4 a = boxes[i], b = boxes[j];
-                        if (a.Z + 24f >= b.X && b.Z + 24f >= a.X && a.W + 24f >= b.Y && b.W + 24f >= a.Y)
+                        if (BoxArea(BoxUnion(a, b)) <= BoxArea(a) + BoxArea(b) + MovedBoxSlack)
                         {
                             boxes[i] = BoxUnion(a, b);
                             boxes.RemoveAt(j);
@@ -3130,7 +3133,7 @@ public sealed partial class LotRenderer
             }
             while (mergedOverlap);
 
-            while (boxes.Count > 4)
+            while (boxes.Count > MaxMovedBoxes)
             {
                 int bestI = 0, bestJ = 1;
                 float bestPenalty = float.MaxValue;
@@ -3242,7 +3245,7 @@ public sealed partial class LotRenderer
                 });
             });
             if (stage == PluginRenderStage.Lighting && _litGrass is { } lawn)
-                DrawLitGrass(command, color, depth, frame.ResolvedLighting() ?? EmptyTransparent(), scene, lawn);
+                DrawLitGrass(command, color, depth, frame.ResolvedLighting() ?? EmptyTransparent(), scene, lawn, viewport, canvas);
         }
 
         _lastPluginSceneRevision = _sceneRevision;

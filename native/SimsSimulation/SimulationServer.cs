@@ -26,7 +26,7 @@ internal sealed partial class SimulationServer
         int? ClockTicks = null, int? ClockDay = null);
 
     internal sealed record SavedSuspendedHomeLot(short HomeHouse, ushort? HomeFamilyChunkId, string LotState,
-        SaveRuntimeMetadata Runtime, int Speed);
+        SaveRuntimeMetadata Runtime, int Speed, int OldTownDays = 0);
 
     internal sealed record SaveEnvelope(int SchemaVersion, string Engine, string PackFingerprint, short House, long Updates,
         string State, SaveCompatibility.PackRecord[]? Packs = null,
@@ -82,7 +82,7 @@ internal sealed partial class SimulationServer
     private readonly Dictionary<uint, IffFile> refreshedPersonFiles = new();
 
     private sealed record SuspendedHomeLot(short HomeHouse, ushort? HomeFamilyChunkId, byte[] LotBytes,
-        SaveRuntimeMetadata Runtime, int Speed);
+        SaveRuntimeMetadata Runtime, int Speed, int OldTownDays = 0);
     private PanelImages? images;
     private IffFile? global;
     private string? neighborhoodPath;
@@ -1258,7 +1258,7 @@ internal sealed partial class SimulationServer
         var saveSpeed = speed > 0 ? speed : lastRunningSpeed;
         var savedSuspendedHome = suspendedHomeLot is { } suspendedHome
             ? new SavedSuspendedHomeLot(suspendedHome.HomeHouse, suspendedHome.HomeFamilyChunkId,
-                Convert.ToBase64String(suspendedHome.LotBytes), suspendedHome.Runtime, suspendedHome.Speed)
+                Convert.ToBase64String(suspendedHome.LotBytes), suspendedHome.Runtime, suspendedHome.Speed, suspendedHome.OldTownDays)
             : null;
         var runtimeMetadata = CaptureRuntimeMetadata(world, saved.Bytes.Span, saveSpeed, savedSuspendedHome);
         var runtimeJson = JsonSerializer.SerializeToUtf8Bytes(runtimeMetadata, Json);
@@ -1619,6 +1619,7 @@ internal sealed partial class SimulationServer
         {
             var hadBlockingDialog = HasBlockingDialog(world);
             var previousHour = world!.Clock.Hour;
+            var previousDay = world.Clock.Day;
             Dictionary<short, (string Name, float Frame)>? routeAnimBefore = null;
             if (!world.AvatarAnimationRootOnly)
             {
@@ -1636,6 +1637,9 @@ internal sealed partial class SimulationServer
             familyMembershipChangedDuringTick = false;
             var control = new SimulationClockControl(1, 1, 1);
             world.AdvanceSimulationTick(control, 0, world.Clock.Ticks);
+            if (world.Clock.Day > previousDay && suspendedHomeLot is { } home && world.FanSeasons is not null &&
+                IsOldTownShop(Neighborhoods.UserData(profile), house))
+                suspendedHomeLot = home with { OldTownDays = home.OldTownDays + 1 };
             if (world.PendingLotSwitch is { } pendingLotSwitch)
             {
                 world.PendingLotSwitch = null;

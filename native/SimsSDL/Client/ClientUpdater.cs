@@ -130,7 +130,7 @@ public static class ClientUpdater
             return (parsed, display);
         }
 
-        return (new Version(0, 12, 2, 0), "0.12.2");
+        return (new Version(0, 12, 6, 0), "0.12.6");
     }
 
     public static bool TryParseReleaseVersion(string? raw, out Version version, out string displayText)
@@ -1312,7 +1312,7 @@ public static class ClientUpdater
                     if (Test-Path -LiteralPath $dest) {
                         $old = Get-Item -LiteralPath $dest -Force
                         if ($old.PSIsContainer -ne $item.PSIsContainer -or
-                            ($old.PSIsContainer -and $old.Name -notin 'Shaders', 'Packs')) {
+                            ($old.PSIsContainer -and $old.Name -notin 'Shaders', 'Packs', 'lang')) {
                             throw "Unexpected update destination: $dest"
                         }
                         Move-UpdateItem $old (Join-Path $backup.FullName $item.Name)

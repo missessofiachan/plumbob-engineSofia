@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace SimsSDL.Interop;
 
 public static unsafe partial class Sdl3Native
@@ -104,8 +106,8 @@ public static unsafe partial class Sdl3Native
     public static nint SDL_AcquireGPUCommandBuffer(nint device) =>
         IsDirect3D11(device) ? Tagged(D3D11.AcquireGPUCommandBuffer(device - 1)) : SdlGpu.SDL_AcquireGPUCommandBuffer(device);
 
-    public static nint SDL_BeginGPUCopyPass(nint command_buffer) =>
-        IsDirect3D11(command_buffer) ? Tagged(D3D11.BeginGPUCopyPass(command_buffer - 1)) : SdlGpu.SDL_BeginGPUCopyPass(command_buffer);
+    public static nint SDL_BeginGPUCopyPass(nint command_buffer, [CallerMemberName] string label = "") =>
+        IsDirect3D11(command_buffer) ? Tagged(D3D11.BeginGPUCopyPass(command_buffer - 1)) : SdlGpu.SDL_BeginGPUCopyPass(GpuPassTimer.Route(command_buffer, label));
 
     public static void SDL_EndGPUCopyPass(nint copy_pass)
     {
@@ -140,8 +142,8 @@ public static unsafe partial class Sdl3Native
     public static bool SDL_WaitAndAcquireGPUSwapchainTexture(nint command_buffer, nint window, out nint swapchain_texture, out uint swapchain_texture_width, out uint swapchain_texture_height) =>
         IsDirect3D11(command_buffer) ? D3D11.WaitAndAcquireGPUSwapchainTexture(command_buffer - 1, window, out swapchain_texture, out swapchain_texture_width, out swapchain_texture_height) : SdlGpu.SDL_WaitAndAcquireGPUSwapchainTexture(command_buffer, window, out swapchain_texture, out swapchain_texture_width, out swapchain_texture_height);
 
-    public static nint SDL_BeginGPURenderPass(nint command_buffer, SDL_GPUColorTargetInfo* color_target_infos, uint num_color_targets, SDL_GPUDepthStencilTargetInfo* depth_stencil_target_info) =>
-        IsDirect3D11(command_buffer) ? Tagged(D3D11.BeginGPURenderPass(command_buffer - 1, color_target_infos, num_color_targets, depth_stencil_target_info)) : SdlGpu.SDL_BeginGPURenderPass(command_buffer, color_target_infos, num_color_targets, depth_stencil_target_info);
+    public static nint SDL_BeginGPURenderPass(nint command_buffer, SDL_GPUColorTargetInfo* color_target_infos, uint num_color_targets, SDL_GPUDepthStencilTargetInfo* depth_stencil_target_info, [CallerMemberName] string label = "") =>
+        IsDirect3D11(command_buffer) ? Tagged(D3D11.BeginGPURenderPass(command_buffer - 1, color_target_infos, num_color_targets, depth_stencil_target_info)) : SdlGpu.SDL_BeginGPURenderPass(GpuPassTimer.Route(command_buffer, label), color_target_infos, num_color_targets, depth_stencil_target_info);
 
     public static void SDL_EndGPURenderPass(nint render_pass)
     {
@@ -170,13 +172,13 @@ public static unsafe partial class Sdl3Native
     public static void SDL_PushGPUVertexUniformData(nint command_buffer, uint slot_index, nint data, uint length)
     {
         if (IsDirect3D11(command_buffer)) D3D11.PushGPUVertexUniformData(command_buffer - 1, slot_index, data, length);
-        else SdlGpu.SDL_PushGPUVertexUniformData(command_buffer, slot_index, data, length);
+        else SdlGpu.SDL_PushGPUVertexUniformData(GpuPassTimer.RouteUniform(command_buffer, vertex: true, slot_index, data, length), slot_index, data, length);
     }
 
     public static void SDL_PushGPUFragmentUniformData(nint command_buffer, uint slot_index, nint data, uint length)
     {
         if (IsDirect3D11(command_buffer)) D3D11.PushGPUFragmentUniformData(command_buffer - 1, slot_index, data, length);
-        else SdlGpu.SDL_PushGPUFragmentUniformData(command_buffer, slot_index, data, length);
+        else SdlGpu.SDL_PushGPUFragmentUniformData(GpuPassTimer.RouteUniform(command_buffer, vertex: false, slot_index, data, length), slot_index, data, length);
     }
 
     public static void SDL_BindGPUVertexSamplers(nint render_pass, uint first_slot, SDL_GPUTextureSamplerBinding* texture_sampler_bindings, uint num_bindings)
@@ -203,10 +205,10 @@ public static unsafe partial class Sdl3Native
         else SdlGpu.SDL_DrawGPUPrimitives(render_pass, num_vertices, num_instances, first_vertex, first_instance);
     }
 
-    public static void SDL_BlitGPUTexture(nint command_buffer, in SDL_GPUBlitInfo info)
+    public static void SDL_BlitGPUTexture(nint command_buffer, in SDL_GPUBlitInfo info, [CallerMemberName] string label = "")
     {
         if (IsDirect3D11(command_buffer)) D3D11.BlitGPUTexture(command_buffer - 1, in info);
-        else SdlGpu.SDL_BlitGPUTexture(command_buffer, in info);
+        else SdlGpu.SDL_BlitGPUTexture(GpuPassTimer.Route(command_buffer, label), in info);
     }
 
     public static bool SDL_SubmitGPUCommandBuffer(nint command_buffer) =>
@@ -217,6 +219,8 @@ public static unsafe partial class Sdl3Native
 
     public static bool SDL_WaitForGPUFences(nint device, bool wait_all, nint* fences, uint num_fences) =>
         IsDirect3D11(device) ? D3D11.WaitForGPUFences(device - 1, wait_all, fences, num_fences) : SdlGpu.SDL_WaitForGPUFences(device, wait_all, fences, num_fences);
+
+    public static bool SDL_QueryGPUFence(nint device, nint fence) => SdlGpu.SDL_QueryGPUFence(device, fence);
 
     public static void SDL_ReleaseGPUFence(nint device, nint fence)
     {
@@ -540,6 +544,10 @@ public static unsafe partial class Sdl3Native
 
         [LibraryImport(LibraryName)]
         public static partial nint SDL_SubmitGPUCommandBufferAndAcquireFence(nint command_buffer);
+
+        [LibraryImport(LibraryName)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static partial bool SDL_QueryGPUFence(nint device, nint fence);
 
         [LibraryImport(LibraryName)]
         [return: MarshalAs(UnmanagedType.U1)]

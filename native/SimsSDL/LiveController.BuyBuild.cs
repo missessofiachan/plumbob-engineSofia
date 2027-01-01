@@ -375,7 +375,7 @@ internal sealed partial class LiveController
             || OriginalSpeedControl.Hit(point, _canvas, Scale) is not null
             || Ui.Camera.ModeRect(LogicalCanvas).Contains(lp)
             || (Ui.BuildMode && (!Ui.ShowsDisposePanel || lp.X < 220.0) && Ui.Build.ActionAt(lp, LogicalCanvas) is not null)
-            || (Ui.BuyMode && (!Ui.ShowsDisposePanel || lp.X < 220.0) && Ui.Buy.ActionAt(lp, LogicalCanvas) is not null);
+            || (Ui.BuyMode && (!Ui.ShowsDisposePanel || lp.X < 220.0) && (Ui.Buy.ActionAt(lp, LogicalCanvas) is not null || Ui.Buy.OverFolderScroll(lp, LogicalCanvas)));
     }
 
     private FloorTileHit? FloorHit(CGPoint point)
@@ -1959,6 +1959,7 @@ internal sealed partial class LiveController
     {
         ProcessFileDrops();
         RecordGameContext();
+        UpdateDiscordPresence();
         if ((_buildingWarning is not null || AppLog.Diagnostics?.HasNotice == true) && _hasCompletedInitialLoad && !IsBusyCursor
             && (Ui.Neighborhood is not null || Ui.ShowsLot && Renderer.Scene is not null)
             && Ui.GameDialog is null && Ui.FamilyPicker is null && Ui.HouseholdCreation is null

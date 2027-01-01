@@ -1224,6 +1224,7 @@ public sealed partial class LotRenderer
                 }
 
                 _floorBrushVertices = brushVerts;
+        _floorBrushOnGround = !wallpaper;
                 if (!string.Equals(_floorBrushTextureKey, file, cmp) || (_floorBrushTexture is null && _floorBrushPixels is null))
                 {
                     var bitmap = new SimsBitmap(File.ReadAllBytes(file));
@@ -1663,7 +1664,7 @@ public sealed partial class LotRenderer
         var pluginView = HasActiveRenderPasses ? Viewport(canvas) : null;
         bool needsPluginPasses = pluginView.HasValue;
         bool lightsNeighbors = needsPluginPasses && LightsNeighborLots;
-        if (_pausedColor is { } saved && (!needsPluginPasses || Speed != 0 ||
+        if (_pausedColor is { } saved && (!needsPluginPasses ||
             saved.Width != color.Width || saved.Height != color.Height))
             ReleasePausedLot();
         LotPassAction lotAction = _pausedLot.Next(pluginView is { } view ? PausedView(view, canvas) : null);
@@ -1687,10 +1688,12 @@ public sealed partial class LotRenderer
         nint pass = 0;
         try
         {
-            if (lotAction != LotPassAction.Restore)
+            bool drawn = lotAction == LotPassAction.Draw && DrawsLot && pluginView is { } keptView &&
+                DrawKeptLot(command, color, depth, keptView, canvas, lightsNeighbors);
+            if (lotAction != LotPassAction.Restore && !drawn)
             {
                 pass = BeginPass(command, targetColor, targetDepth, clearColor: true,
-                    resolveColor: initialResolve, discardDepth: resolveLotPassImmediately);
+                    resolveColor: initialResolve, discardDepth: resolveLotPassImmediately, label: "DrawLot");
                 if (DrawsLot)
                 {
                     EventProfiler.RecordPass("host:drawLot", (long)color.Width * color.Height);
@@ -1753,7 +1756,7 @@ public sealed partial class LotRenderer
 
                 if (useMsaa && ComputeCensorScissor(censors, censorViewport, color.Width, color.Height) is { } censorScissor)
                 {
-                    nint censorDepthPass = BeginPass(command, SurfaceTexture(color.Width, color.Height), depth, clearColor: true);
+                    nint censorDepthPass = BeginPass(command, SurfaceTexture(color.Width, color.Height), depth, clearColor: true, label: "Censor");
                     try
                     {
                         EncodeLot(censorDepthPass, command, canvas, SDL_GPU_SAMPLECOUNT_1, censorScissor);
@@ -1811,6 +1814,14 @@ public sealed partial class LotRenderer
         }
     }
 
+    private SDL_FColor LotClearColor()
+    {
+        static float Linear(byte value) => (float)Math.Pow((value / 255.0 + 0.055) / 1.055, 2.4);
+        return DrawsLot && Scene?.Lighting?.Backdrop is { } backdrop
+            ? new SDL_FColor { r = Linear(backdrop.R), g = Linear(backdrop.G), b = Linear(backdrop.B), a = 1f }
+            : new SDL_FColor { r = 0f, g = 0f, b = OriginalUIBlue, a = 1f };
+    }
+
     private unsafe nint BeginPass(
         nint command,
         GPUTexture color,
@@ -1819,15 +1830,10 @@ public sealed partial class LotRenderer
         GPUTexture? resolveColor = null,
         bool discardDepth = false,
         bool clearDepth = true,
-        bool loadDepth = true)
+        bool loadDepth = true,
+        string label = "Interface")
     {
-        var clear = new SDL_FColor { r = 0f, g = 0f, b = OriginalUIBlue, a = 1f };
-        if (DrawsLot && Scene?.Lighting?.Backdrop is { } backdrop)
-        {
-            static float Linear(byte value) => (float)Math.Pow((value / 255.0 + 0.055) / 1.055, 2.4);
-            clear = new SDL_FColor { r = Linear(backdrop.R), g = Linear(backdrop.G), b = Linear(backdrop.B), a = 1f };
-        }
-
+        SDL_FColor clear = LotClearColor();
         var colorTarget = new SDL_GPUColorTargetInfo
         {
             texture = color.Handle,
@@ -1847,7 +1853,7 @@ public sealed partial class LotRenderer
             stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
         };
 
-        nint pass = SDL_BeginGPURenderPass(command, &colorTarget, 1, &depthTarget);
+        nint pass = SDL_BeginGPURenderPass(command, &colorTarget, 1, &depthTarget, label);
         if (pass == 0)
         {
             throw new SDLError("SDL_BeginGPURenderPass");

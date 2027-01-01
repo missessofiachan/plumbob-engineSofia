@@ -119,7 +119,6 @@ public sealed class Milestone4CasTravelNeighborhoodTests
             var vacWorld = server.World!;
             var vacTraveller = vacWorld.WalkOrder.OfType<XPerson>().First(p => p.TypeRecord?.Key == travellerGuid);
             vacTraveller[PersonData.MechanicalTricksSkill] = 654;
-            vacTraveller.Relationships.Set(companionNeighborId, 0, 88);
             var vacTravellerNeighbor = vacWorld.Neighbors[vacTraveller[PersonData.NeighborId]];
             vacTravellerNeighbor.Relationships.Set(companionNeighborId, 0, 88);
             vacWorld.MarkRelationshipsChanged(vacTravellerNeighbor, vacWorld.Neighbors[companionNeighborId]);
@@ -163,7 +162,7 @@ public sealed class Milestone4CasTravelNeighborhoodTests
             var returnedWorld = server.World!;
             var returnedTraveller = returnedWorld.WalkOrder.OfType<XPerson>().First(p => p.TypeRecord?.Key == travellerGuid);
             Assert.Equal((short)654, returnedTraveller[PersonData.MechanicalTricksSkill]);
-            Assert.Equal(88, returnedTraveller.Relationships.Get(companionNeighborId, 0));
+            Assert.Equal(88, returnedWorld.Neighbors[returnedTraveller[PersonData.NeighborId]].Relationships.Get(companionNeighborId, 0));
             Assert.Equal(expectedBudget, returnedWorld.FamilyBudget!.ReadFamilyBudget());
             Assert.Equal(3, returnedWorld.NeighborInventory(returnedTraveller[PersonData.NeighborId]).Entries
                 .Where(e => e.Key1 == 7 && e.Key2 == 0x12345678).Sum(e => e.Count));

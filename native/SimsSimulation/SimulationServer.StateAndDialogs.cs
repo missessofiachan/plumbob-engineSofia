@@ -711,6 +711,19 @@ internal sealed partial class SimulationServer
         return hash;
     }
 
+    private (ushort Family, IffFile? Neighborhood, string Name)? activeFamilyName;
+
+    // The state is written many times a second, so the name is read from the neighborhood file only once.
+    private string? ActiveFamilyName()
+    {
+        if (activeFamilyChunkId is not { } family) return null;
+        if (activeFamilyName is { } known && known.Family == family && ReferenceEquals(known.Neighborhood, neighborhood))
+            return known.Name;
+        if (world?.MenuTextSources?.FamilyName(family) is not { Length: > 0 } name) return null;
+        activeFamilyName = (family, neighborhood, name);
+        return name;
+    }
+
     private object State(bool includeArchitectureGrids = true, bool includeObjects = true)
     {
         if (registry is not null) images?.SetRegistry(registry);
@@ -729,6 +742,7 @@ internal sealed partial class SimulationServer
         houseStateClass = world?.StateClass(house) ?? 0,
         lotTransitInfo = world?[SimulationGlobal.LotTransitInfo] ?? 0,
         family = activeFamilyChunkId,
+        familyName = ActiveFamilyName(),
         tutorialResetRequiresSave = saveDirty && house != 0,
         tutorialRunning = TutorialEvents.IsRunning(world),
         tutorialIcon = world is { TutorialOwner: not null } activeWorld

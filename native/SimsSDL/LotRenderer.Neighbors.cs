@@ -106,12 +106,12 @@ public sealed partial class LotRenderer
     private bool DrawsNeighborLots(LotScene scene) =>
         _neighborLots.Count > 0 && _neighborLotsOrientation == (int)scene.Camera && _neighborLotsHouse == scene.House && !scene.ViewingBasement;
 
-    private unsafe void EncodeNeighborLots(nint pass, nint command, SimsSDL.Core.SceneViewport viewport, Vector2 canvas, int sampleCount)
+    private unsafe void EncodeNeighborLots(nint pass, nint command, SimsSDL.Core.SceneViewport viewport, Vector2 canvas, int sampleCount, SDL_Rect? clip = null)
     {
         if (pass == 0 || Scene is not { } scene || !DrawsNeighborLots(scene))
             return;
 
-        var scissor = new SDL_Rect { x = 0, y = 0, w = (int)canvas.X, h = (int)canvas.Y };
+        var scissor = clip ?? new SDL_Rect { x = 0, y = 0, w = (int)canvas.X, h = (int)canvas.Y };
         SDL_SetGPUScissor(pass, in scissor);
         Vector4 tint = EffectiveOutsideTint(ActiveLighting(scene));
         float scale = viewport.Scale;

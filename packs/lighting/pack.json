@@ -88,6 +88,33 @@
           "popupAsset": "UIGraphics/CPanel/PopupOptTerrainDetail.bmp"
         }
       ]
+    },
+    {
+      "category": "graphics",
+      "panelId": "lighting-settings",
+      "title": "Light Detail",
+      "items": [
+        {
+          "key": "light-detail",
+          "label": "Light Detail",
+          "kind": "stepper",
+          "defaultValue": "auto",
+          "enabledWhen": "enabled",
+          "hostEnabledWhen": "lighting",
+          "choices": [
+            { "value": "auto", "label": "Auto", "action": "detail-auto" },
+            { "value": "1", "label": "1 (Sharpest)", "action": "detail-1" },
+            { "value": "2", "label": "2", "action": "detail-2" },
+            { "value": "3", "label": "3", "action": "detail-3" },
+            { "value": "4", "label": "4", "action": "detail-4" },
+            { "value": "5", "label": "5", "action": "detail-5" },
+            { "value": "6", "label": "6 (Softest)", "action": "detail-6" }
+          ],
+          "popupTitle": "About Light Detail",
+          "popupBody": "Sets how finely light and shadows are drawn. Softer light runs faster. Auto picks a good balance for your computer.",
+          "popupAsset": "UIGraphics/CPanel/PopupOptLighting.bmp"
+        }
+      ]
     }
   ]
 }

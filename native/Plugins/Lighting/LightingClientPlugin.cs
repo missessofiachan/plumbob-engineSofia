@@ -15,9 +15,12 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
     private const int CasterColumns = 128;
     private const int LampGridSize = 32;
     private const int CacheSlots = 2;
+    private const int MaxDirtyBoxes = 6;
+    private const int MaxPassAreas = 8;
+    private const int ViewEdges = 4;
+    private const float DirtyBoxSlack = 1600f;
     private const int SunBands = 12;
     private const int LampBands = 4;
-    private const int ZoomStrips = 3;
     private const int SunFilterPad = 10;
     // Keep in sync with RADIUS in Shaders/objectAo.frag
     private const float AoReach = 30f;
@@ -51,6 +54,12 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         int LiftVersion,
         ulong UniformHash);
 
+    [System.Runtime.CompilerServices.InlineArray(MaxDirtyBoxes)]
+    private struct DirtyBoxes
+    {
+        private Vector4 _first;
+    }
+
     private struct CacheSlotState
     {
         public bool Valid;
@@ -62,31 +71,13 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         public long UseStamp;
         public int DirtyCount;
         public byte DirtyPrintMask;
-        public Vector4 Dirty0;
-        public Vector4 Dirty1;
-        public Vector4 Dirty2;
-        public Vector4 Dirty3;
+        private DirtyBoxes _dirty;
 
         public readonly bool HasPendingDirty => DirtyCount > 0;
 
-        public readonly Vector4 GetDirty(int index) => index switch
-        {
-            0 => Dirty0,
-            1 => Dirty1,
-            2 => Dirty2,
-            _ => Dirty3,
-        };
+        public readonly Vector4 GetDirty(int index) => _dirty[index];
 
-        public void SetDirty(int index, Vector4 value)
-        {
-            switch (index)
-            {
-                case 0: Dirty0 = value; break;
-                case 1: Dirty1 = value; break;
-                case 2: Dirty2 = value; break;
-                default: Dirty3 = value; break;
-            }
-        }
+        public void SetDirty(int index, Vector4 value) => _dirty[index] = value;
 
         public void AddDirtyBox(Vector4 box, bool isPrint = false)
         {
@@ -97,7 +88,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             for (int i = 0; i < DirtyCount; i++)
             {
                 Vector4 cur = GetDirty(i);
-                if (cur.Z + 24f >= box.X && box.Z + 24f >= cur.X && cur.W + 24f >= box.Y && box.W + 24f >= cur.Y)
+                if (Area(Union(cur, box)) <= Area(cur) + Area(box) + DirtyBoxSlack)
                 {
                     SetDirty(i, Union(cur, box));
                     if (!isPrint)
@@ -106,7 +97,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 }
             }
 
-            if (DirtyCount < 4)
+            if (DirtyCount < MaxDirtyBoxes)
             {
                 int idx = DirtyCount++;
                 SetDirty(idx, box);
@@ -117,21 +108,21 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 return;
             }
 
-            Span<Vector4> tmp = stackalloc Vector4[5];
-            Span<bool> tmpPrint = stackalloc bool[5];
-            for (int i = 0; i < 4; i++)
+            Span<Vector4> tmp = stackalloc Vector4[MaxDirtyBoxes + 1];
+            Span<bool> tmpPrint = stackalloc bool[MaxDirtyBoxes + 1];
+            for (int i = 0; i < MaxDirtyBoxes; i++)
             {
                 tmp[i] = GetDirty(i);
                 tmpPrint[i] = (DirtyPrintMask & (1 << i)) != 0;
             }
-            tmp[4] = box;
-            tmpPrint[4] = isPrint;
+            tmp[MaxDirtyBoxes] = box;
+            tmpPrint[MaxDirtyBoxes] = isPrint;
 
             int bestI = 0, bestJ = 1;
             float bestPenalty = float.MaxValue;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i <= MaxDirtyBoxes; i++)
             {
-                for (int j = i + 1; j < 5; j++)
+                for (int j = i + 1; j <= MaxDirtyBoxes; j++)
                 {
                     Vector4 u = Union(tmp[i], tmp[j]);
                     float penalty = Area(u) - Area(tmp[i]) - Area(tmp[j]);
@@ -148,7 +139,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             tmpPrint[bestI] = tmpPrint[bestI] && tmpPrint[bestJ];
             int outIdx = 0;
             byte nextMask = 0;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i <= MaxDirtyBoxes; i++)
             {
                 if (i != bestJ)
                 {
@@ -158,7 +149,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 }
             }
             DirtyPrintMask = nextMask;
-            DirtyCount = 4;
+            DirtyCount = MaxDirtyBoxes;
         }
     }
 
@@ -199,6 +190,10 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         public float LatchedSet = 20f;
         public float Speed3HoldElapsed;
         public int TargetMinutes = -1;
+        public float FrameSeconds;
+        public (int House, int Orientation, int Level, float Zoom) DetailCamera;
+        public int DetailMinutes = -1;
+        public int LightScale;
         public int NextMinutes = -1;
         public int NextSunBand;
         public int NextSunFrames;
@@ -210,7 +205,6 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         public int LampBandSlot;
         public StaticLightCacheKey? HeldKey;
         public bool WasZooming;
-        public int ZoomStrip;
 
         // Bounced light around moved furniture that is still to be redrawn, a slice per frame.
         public readonly PluginPixelRect[] LateLight = new PluginPixelRect[6];
@@ -268,6 +262,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
     private bool _atmosphere = true;
     private bool _grass3d = true;
     private int _minutes = 720;
+    private int _lightDetail;
 
     private readonly ViewCache[] _views = [new(), new()];
     private ViewCache _view = null!;
@@ -276,10 +271,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
     private double _runningClockSeconds;
     private int _lastFireTick = int.MinValue;
     private long _lastRenderTimestamp;
-    private float _frameTimeEma = 0.016f;
-    private int _slowFrameStreak;
-    private int _fastFrameStreak;
-    private int _adaptiveScaleBoost;
+    private readonly LightDetail _detail = new();
 
     public void Initialize(IClientPluginContext context)
     {
@@ -311,6 +303,8 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 _atmosphere = air.GetBoolean();
             if (root.TryGetProperty("grass3d", out var grass) && grass.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 _grass3d = grass.GetBoolean();
+            if (root.TryGetProperty("lightDetail", out var detail) && detail.TryGetInt32(out int chosen))
+                _lightDetail = Math.Clamp(chosen, 0, 6);
             if (root.TryGetProperty("minutes", out var mEl) && mEl.TryGetInt32(out int m))
                 _minutes = Math.Clamp(m, 0, 1439);
         }
@@ -556,8 +550,13 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         {
             _view.PanStreakFrames = 0;
             _view.Speed3HoldElapsed = 0f;
-            int minStep = scene.Speed == 2 ? 2 : 1;
-            _view.TargetMinutes = minStep > 1 ? (_minutes / minStep) * minStep : _minutes;
+            if (scene.Speed > 0)
+                _view.FrameSeconds += ((float)scene.DeltaSeconds / scene.Speed - _view.FrameSeconds) * 0.1f;
+            // Preparing the next sun position takes a frame per band, so slow computers move the sun less often.
+            int minStep = Math.Clamp((int)MathF.Ceiling(2f * (SunBands + 1) * _view.FrameSeconds), scene.Speed == 2 ? 2 : 1, 4);
+            int since = Math.Abs(_minutes - _view.TargetMinutes);
+            if (_view.TargetMinutes < 0 || Math.Min(since, 1440 - since) >= minStep)
+                _view.TargetMinutes = (_minutes / minStep) * minStep;
             _view.WeatherDue = true;
         }
         if (!activelyPanning)
@@ -679,46 +678,21 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         var simMask = render.AcquireSceneBuffer(SceneBufferKind.AvatarMask);
 
         long nowTs = Stopwatch.GetTimestamp();
-        if (_lastRenderTimestamp != 0 && scene.DebugViewMode == 0)
+        if (_lastRenderTimestamp != 0 && scene.DebugViewMode == 0 && !scene.IsZoomInterpolating)
         {
-            float wallDt = (float)(nowTs - _lastRenderTimestamp) / Stopwatch.Frequency;
-            if (wallDt is > 0.002f and < 0.25f)
-            {
-                _frameTimeEma += (wallDt - _frameTimeEma) * 0.12f;
-                if (_frameTimeEma > 0.055f)
-                {
-                    _slowFrameStreak++;
-                    _fastFrameStreak = 0;
-                    if (_slowFrameStreak >= 30 && _adaptiveScaleBoost == 0)
-                    {
-                        _adaptiveScaleBoost = 1;
-                        _slowFrameStreak = 0;
-                    }
-                }
-                else if (_frameTimeEma < 0.022f)
-                {
-                    _fastFrameStreak++;
-                    _slowFrameStreak = 0;
-                    if (_fastFrameStreak >= 90 && _adaptiveScaleBoost > 0)
-                    {
-                        _adaptiveScaleBoost = 0;
-                        _fastFrameStreak = 0;
-                    }
-                }
-                else
-                {
-                    _slowFrameStreak = 0;
-                    _fastFrameStreak = 0;
-                }
-            }
+            var camera = (scene.House, scene.CameraOrientation, scene.ViewLevel, scene.ViewportScale);
+            _detail.Frame(
+                (float)(nowTs - _lastRenderTimestamp) / Stopwatch.Frequency,
+                cameraCut: _view.DetailCamera != camera,
+                sunMoved: _view.DetailMinutes != _view.LatchedMinutes);
+            _view.DetailCamera = camera;
+            _view.DetailMinutes = _view.LatchedMinutes;
         }
         _lastRenderTimestamp = nowTs;
 
-        bool highResolution = sceneColor.Width > 1280 || sceneColor.Height > 900;
-        int baseScale = highResolution ? 2 : 1;
-        int scaleBoost = highResolution && scene.IsZoomInterpolating ? 1 : _adaptiveScaleBoost;
-        if (scene.ViewportScale < baseScale + 1) scaleBoost = 0;
-        int scaleFactor = scene.DebugViewMode > 0 ? 1 : baseScale + scaleBoost;
+        if (!scene.IsZoomInterpolating || _view.LightScale == 0)
+            _view.LightScale = _lightDetail > 0 ? _lightDetail : LightDetail.Scale(_detail.Reduced, scene.ViewportScale);
+        int scaleFactor = scene.DebugViewMode > 0 ? 1 : _view.LightScale;
         float ambScale = scaleFactor;
         int termW = (sceneColor.Width + scaleFactor - 1) / scaleFactor;
         int termH = (sceneColor.Height + scaleFactor - 1) / scaleFactor;
@@ -975,7 +949,6 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
         bool aoPoolReady = false;
         int zoomSource = -1;
         bool lightHeld = false;
-        bool zoomStrips = false;
         bool furnitureMoved = false;
         bool lateLightOnly = false;
         int movedLampSlot = -1;
@@ -1626,7 +1599,9 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                             long sunArea = 0;
                             for (int i = 0; i < sunFilterScissorCount; i++)
                                 sunArea += (long)sunFilterScissorsBuf[i].Width * sunFilterScissorsBuf[i].Height;
-                            if (sunPoolReady && sunFilterScissorCount > 0 && sunArea < (long)termW * termH * 78 / 100)
+                            if (!isPanDonor && sunArea >= (long)termW * termH * 78 / 100)
+                                sunFilterScissorCount = WholeView(sunFilterScissorsBuf);
+                            if (sunPoolReady && sunFilterScissorCount > 0 && (!isPanDonor || sunArea < (long)termW * termH * 78 / 100))
                             {
                                 if (isPanDonor)
                                 {
@@ -1747,7 +1722,9 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                                 long sunArea = 0;
                                 for (int bi = 0; bi < sunFilterScissorCount; bi++)
                                     sunArea += (long)sunFilterScissorsBuf[bi].Width * sunFilterScissorsBuf[bi].Height;
-                                if (sunFilterScissorCount > 0 && sunArea < (long)termW * termH * 78 / 100)
+                                if (sunArea >= (long)termW * termH * 78 / 100)
+                                    sunFilterScissorCount = WholeView(sunFilterScissorsBuf);
+                                if (sunFilterScissorCount > 0)
                                 {
                                     inPlaceSunSlot = s;
                                     useSunScissor = true;
@@ -2126,7 +2103,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             }
         }
 
-        if (zoomSource >= 0 && _view.ActiveAmbSlot != zoomSource && !skipAmbientCompute)
+        if (zoomSource >= 0 && _view.ActiveAmbSlot != zoomSource && !skipAmbientCompute && !scene.IsZoomInterpolating)
         {
             var source = _view.LightStates[zoomSource].Key;
             var sourceLight = render.GetOrCreateTarget(LightKeys[zoomSource], sceneColor.Width, sceneColor.Height, PluginTextureFormat.Float16Rgba, out bool sourceLost);
@@ -2134,7 +2111,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             if (!sourceLost && !sourceTermLost)
             {
                 uniforms[ext + 7] = new Vector4(source.ViewportOrigin, source.ViewportScale, 0f);
-                ReadOnlySpan<PluginTextureHandle> zoomInputs = [sourceLight, sourceTerm];
+                ReadOnlySpan<PluginTextureHandle> zoomInputs = [sourceLight, sourceTerm, sceneDepth, groundDepth, render.AcquireSceneBuffer(SceneBufferKind.BuiltSurface)];
                 render.DrawFullscreenPass(
                     Assets + "zoomLight.frag",
                     term,
@@ -2144,58 +2121,16 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                     MemoryMarshal.AsBytes(uniforms),
                     linearSamplerMask: 1u << 1);
                 uniforms[ext + 7] = Vector4.Zero;
-                if (scene.IsZoomInterpolating)
-                {
-                    zoomStrips = true;
-                    useAmbientScissor = true;
-                    termScissorCount = ZoomRects(termScissorsBuf, source, _view.ZoomStrip);
-                    _view.ZoomStrip = (_view.ZoomStrip + 1) % ZoomStrips;
-                    if (aoPoolReady)
-                    {
-                        termScissorsBuf[..termScissorCount].CopyTo(aoFilterScissorsBuf);
-                        aoFilterScissorCount = termScissorCount;
-                        useAoScissor = true;
-                        inPlaceAoSlot = _view.ActiveAoSlot;
-                        panAoDonor = -1;
-                        _view.AoDepthSlot = -1;
-                    }
-                }
-                else
-                {
-                    lightHeld = true;
-                    _view.HeldKey = nextLampStaticKey;
-                    _view.LampBand = 0;
-                    _view.LampBandFrames = 0;
-                    _view.AmbSlots[_view.ActiveAmbSlot].Valid = false;
-                    _view.TermVersion[_view.ActiveAmbSlot] = ++_termWriteClock;
-                }
+                lightHeld = true;
+                _view.HeldKey = nextLampStaticKey;
+                _view.LampBand = 0;
+                _view.LampBandFrames = 0;
+                _view.AmbSlots[_view.ActiveAmbSlot].Valid = false;
+                _view.TermVersion[_view.ActiveAmbSlot] = ++_termWriteClock;
             }
         }
         if (!lightHeld)
             _view.HeldKey = null;
-
-        // One strip of the screen, plus whatever the last view did not show.
-        int ZoomRects(Span<PluginPixelRect> rects, StaticLightCacheKey source, int strip)
-        {
-            float ratio = scene.ViewportScale / source.ViewportScale;
-            Vector2 low = (scene.ViewportOrigin - source.ViewportOrigin * ratio) / scaleFactor;
-            Vector2 high = low + scene.CanvasSize * ratio / scaleFactor;
-            int x0 = Math.Clamp((int)MathF.Ceiling(low.X) + 2, 0, termW);
-            int y0 = Math.Clamp((int)MathF.Ceiling(low.Y) + 2, 0, termH);
-            int x1 = Math.Clamp((int)MathF.Floor(high.X) - 2, x0, termW);
-            int y1 = Math.Clamp((int)MathF.Floor(high.Y) - 2, y0, termH);
-            if (low.X <= 0f) x0 = 0;
-            if (low.Y <= 0f) y0 = 0;
-            if (high.X >= termW) x1 = termW;
-            if (high.Y >= termH) y1 = termH;
-            int count = 0;
-            AddSpreadStrips(rects, ref count, x0, y0, x1, y1, strip, ZoomStrips);
-            AddRedraw(rects, ref count, 0, 0, termW, y0);
-            AddRedraw(rects, ref count, 0, y1, termW, termH);
-            AddRedraw(rects, ref count, 0, y0, x0, y1);
-            AddRedraw(rects, ref count, x1, y0, termW, y1);
-            return count;
-        }
 
         // Lamps stand still, so what walls and furniture leave of their light is kept, and a moving Sim only redraws the part it covers or leaves.
         (PluginTextureHandle Slots, PluginTextureHandle Shades, PluginTextureHandle Others) KeptLamps(ReadOnlySpan<byte> lampUniforms, ReadOnlySpan<PluginPixelRect> changed, ReadOnlySpan<PluginPixelRect> movedLamps)
@@ -2237,7 +2172,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 }
             }
 
-            Span<PluginPixelRect> redraw = stackalloc PluginPixelRect[8];
+            Span<PluginPixelRect> redraw = stackalloc PluginPixelRect[ViewEdges + MaxDirtyBoxes];
             int count = 0;
             bool moved = furnitureMoved && movedLampSlot >= 0 && target < 0;
             if (moved)
@@ -2257,7 +2192,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             }
             else if (scene.HasBuildOverlay)
             {
-                full = changed.IsEmpty || changed.Length > redraw.Length;
+                full = changed.IsEmpty || changed.Length > MaxPassAreas;
                 if (!full)
                 {
                     changed.CopyTo(redraw);
@@ -2283,6 +2218,8 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 }
                 for (int i = 0; i < source.DirtyCount; i++)
                     AddBodyRedraw(redraw, ref count, source.GetDirty(i));
+                if (count > MaxPassAreas)
+                    count = FitRects(redraw[..count], MaxPassAreas, (long)termW * termH / 64);
             }
 
             if (full || count > 0)
@@ -2429,6 +2366,13 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
             y1 = Math.Clamp(y1, y0, termH);
             if (x1 > x0 && y1 > y0)
                 rects[count++] = new PluginPixelRect(x0, y0, x1 - x0, y1 - y0);
+        }
+
+        // What stands still keeps its sun even when the Sims' long shadows reach across the view.
+        int WholeView(Span<PluginPixelRect> rects)
+        {
+            rects[0] = new PluginPixelRect(0, 0, termW, termH);
+            return 1;
         }
 
         void AddBodyRedraw(Span<PluginPixelRect> rects, ref int count, Vector4 box)
@@ -2815,7 +2759,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                                 aoDepthScissorsBuf[aoDepthCount++] = new PluginPixelRect(x0, y0, x1 - x0, y1 - y0);
                         }
                     }
-                    else if (!aoInPlace || zoomStrips)
+                    else if (!aoInPlace)
                     {
                         int aoDepthPad = (int)MathF.Ceiling(AoReach * scene.ViewportScale) + 2 * scaleFactor + 2;
                         for (int i = 0; i < aoRawCount; i++)
@@ -2867,10 +2811,10 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
 
                     if (scene.DebugViewMode == 0 && lightCacheable && aoPoolReady)
                     {
-                        _view.AoDepthSlot = !zoomStrips && (aoInPlace || !aoScissored) ? _view.ActiveAoSlot : -1;
+                        _view.AoDepthSlot = aoInPlace || !aoScissored ? _view.ActiveAoSlot : -1;
                         _view.AoSlots[_view.ActiveAoSlot] = new CacheSlotState
                         {
-                            Valid = !zoomStrips,
+                            Valid = true,
                             Key = nextAoStaticKey,
                             AnimSeq = scene.AnimationSequence,
                             DynSpriteSeq = scene.DynamicSpriteSequence,
@@ -2961,7 +2905,7 @@ public sealed class LightingClientPlugin : ISimsClientPlugin
                 {
                     _view.AmbSlots[_view.ActiveAmbSlot] = new CacheSlotState
                     {
-                        Valid = !zoomStrips,
+                        Valid = true,
                         Key = nextAmbientStaticKey,
                         Placement = scene.PlacementOverlay,
                         AnimSeq = scene.AnimationSequence,

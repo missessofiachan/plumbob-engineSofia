@@ -59,6 +59,8 @@ The rules for visiting neighbors follow the `visit_lots` mod of [SimsModLoader](
 | --- | --- | --- |
 | [SDL](https://github.com/libsdl-org/SDL) | zlib | Copyright (C) 1997-2026 Sam Lantinga |
 | [.NET runtime](https://github.com/dotnet/runtime) | MIT | Copyright (c) .NET Foundation and Contributors |
+| [DiscordRichPresence](https://github.com/Lachee/discord-rpc-csharp) | MIT | Copyright (c) 2021 Lachee |
+| [Newtonsoft.Json](https://github.com/JamesNK/Newtonsoft.Json) | MIT | Copyright (c) 2007 James Newton-King |
 | [NLayer](https://github.com/naudio/NLayer) | MIT | Copyright (c) 2018 Mark Heath, Andrew Ward & Contributors |
 | [StbImageSharp](https://github.com/StbSharp/StbImageSharp) | Public domain or MIT | StbImageSharpTeam |
 | [StbImageWriteSharp](https://github.com/StbSharp/StbImageWriteSharp) | Public domain | StbImageWriteSharpTeam |

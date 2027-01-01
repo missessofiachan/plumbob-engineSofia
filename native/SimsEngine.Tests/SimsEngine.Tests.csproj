@@ -19,6 +19,7 @@
     <ProjectReference Include="../SimsEngine/SimsEngine.csproj" />
     <ProjectReference Include="../SimsSimulation/SimsSimulation.csproj" />
     <ProjectReference Include="../SimsSDL/SimsSDL.csproj" />
+    <Compile Include="../Plugins/Lighting/LightDetail.cs" Link="Plugins/LightDetail.cs" />
   </ItemGroup>
 </Project>
 

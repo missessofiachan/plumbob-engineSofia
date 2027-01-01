@@ -736,7 +736,7 @@ public sealed partial class SeasonsClientPlugin : ISimsClientPlugin
             return;
         }
 
-        Span<PluginPixelRect> scCoreBuf = stackalloc PluginPixelRect[10];
+        Span<PluginPixelRect> scCoreBuf = stackalloc PluginPixelRect[12];
         Span<PluginPixelRect> scResolveBuf = stackalloc PluginPixelRect[8];
         Span<PluginPixelRect> scPass1Buf = stackalloc PluginPixelRect[8];
         Span<PluginPixelRect> scOuterBuf = stackalloc PluginPixelRect[8];
@@ -775,7 +775,7 @@ public sealed partial class SeasonsClientPlugin : ISimsClientPlugin
 
         if ((staticValid && animContinuity) || canPanScroll)
         {
-            Span<Vector4> rawBoxes = stackalloc Vector4[8];
+            Span<Vector4> rawBoxes = stackalloc Vector4[10];
             int boxCount = 0;
             if ((_preLitAnimSeq != scene.AnimationSequence || _preLitDynSpriteSeq != scene.DynamicSpriteSequence)
                 && scene.AnimationDirtySceneBoxes is { } animBoxes)

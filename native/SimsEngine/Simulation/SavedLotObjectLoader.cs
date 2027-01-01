@@ -687,8 +687,9 @@ public static class SavedLotObjectLoader
 
         foreach (var (person, state) in pendingPersonStates)
         {
-            if ((savedNeighbors is not null || typeRegistry is not null) && !LotObjects.IsPlaceholder(unchecked((uint)(person.TypeRecord?.Key ?? 0))))
-                world.BindPersonToNeighborRecord(person);
+            if ((savedNeighbors is not null || typeRegistry is not null) && !LotObjects.IsPlaceholder(unchecked((uint)(person.TypeRecord?.Key ?? 0))) &&
+                world.BindPersonToNeighborRecord(person) is { } neighbor)
+                person.Relationships.RemoveCopiesOf(neighbor.Relationships);
             person.RestoreActionState(state, world);
         }
 

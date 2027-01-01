@@ -92,13 +92,21 @@ public sealed partial class LotRenderer
             origin,
             scale,
             canvas);
-        if (!created && _surfaceInfoCacheKey == cacheKey)
+        bool followsLot = !created && _lotAreasKnown && _surfaceInfoDraw >= _lotDraws - 1
+            && _surfaceInfoCacheKey == (cacheKey with { _worldShadowSpriteSeq = _surfaceInfoCacheKey.SpriteSeq, _animationSequence = _surfaceInfoCacheKey.AnimSeq });
+        if (!created && _surfaceInfoCacheKey == cacheKey && (!followsLot || _surfaceInfoDraw == _lotDraws || _lotAreas.Count == 0))
+        {
+            if (followsLot)
+                _surfaceInfoDraw = _lotDraws;
             return target;
+        }
+        if (followsLot)
+            ClearSurfaceAreas(command, target);
 
         var colorTarget = new SDL_GPUColorTargetInfo
         {
             texture = target.Handle,
-            load_op = SDL_GPU_LOADOP_CLEAR,
+            load_op = followsLot ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR,
             store_op = SDL_GPU_STOREOP_STORE,
         };
         var depthTarget = new SDL_GPUDepthStencilTargetInfo
@@ -118,8 +126,13 @@ public sealed partial class LotRenderer
             if (Scene is { } scene)
             {
                 var scissor = new SDL_Rect { x = 0, y = 0, w = sceneDepth.Width, h = sceneDepth.Height };
-                SDL_SetGPUScissor(pass, in scissor);
-                DrawSurfaceItems(pass, command, scene, origin, scale, assetZoom, canvas);
+                if (!followsLot)
+                    DrawSurfaceItems(pass, command, scene, origin, scale, assetZoom, canvas, scissor);
+                else
+                {
+                    foreach (SDL_Rect area in _lotAreas)
+                        DrawSurfaceItems(pass, command, scene, origin, scale, assetZoom, canvas, area);
+                }
             }
         }
         finally
@@ -128,11 +141,13 @@ public sealed partial class LotRenderer
         }
 
         _surfaceInfoCacheKey = cacheKey;
+        _surfaceInfoDraw = _lotDraws;
         return target;
     }
 
-    private unsafe void DrawSurfaceItems(nint pass, nint command, LotScene scene, Vector2 origin, float scale, LotZoom assetZoom, Vector2 canvas)
+    private unsafe void DrawSurfaceItems(nint pass, nint command, LotScene scene, Vector2 origin, float scale, LotZoom assetZoom, Vector2 canvas, SDL_Rect clip)
     {
+        SDL_SetGPUScissor(pass, in clip);
         float artTexelScale = scale / assetZoom.Factor();
         bool settledIntegerUi = MathF.Abs(artTexelScale - MathF.Round(artTexelScale, MidpointRounding.AwayFromZero)) <= 1e-4f
             && !IsZoomInterpolating;
@@ -186,7 +201,7 @@ public sealed partial class LotRenderer
                         ?? (sprite.Wall is null && lotFrame is { } frame ? TallIndoorTint(sprite, scene.Lighting, frame, _indoorBase) : null);
                 if (surface is not { } tint) continue;
                 var screenRect = new Vector4(origin.X + rect.X * scale, origin.Y + rect.Y * scale, rect.Z * scale, rect.W * scale);
-                if (screenRect.X + screenRect.Z < 0f || screenRect.Y + screenRect.W < 0f || screenRect.X >= canvas.X || screenRect.Y >= canvas.Y)
+                if (screenRect.X + screenRect.Z < clip.x - 2 || screenRect.Y + screenRect.W < clip.y - 2 || screenRect.X >= clip.x + clip.w + 2 || screenRect.Y >= clip.y + clip.h + 2)
                     continue;
                 nint t0 = _sceneTextures[texture].Handle;
                 nint t1 = _sceneTextures[dt].Handle;
@@ -222,6 +237,10 @@ public sealed partial class LotRenderer
                 continue;
             LotScene.Mesh mesh = scene.Meshes[index];
             if (MeshSurfaceKind(mesh) is not float kind)
+                continue;
+            if (index < _meshBounds.Length && _meshBounds[index] is var box &&
+                (origin.X + box.Z * scale < clip.x - 2 || origin.Y + box.W * scale < clip.y - 2 ||
+                origin.X + box.X * scale >= clip.x + clip.w + 2 || origin.Y + box.Y * scale >= clip.y + clip.h + 2))
                 continue;
             int meshTexIdx = mesh.TextureFor(assetZoom);
             if ((uint)meshTexIdx >= (uint)_sceneTextures.Count || slice.Buffer.Handle == 0)

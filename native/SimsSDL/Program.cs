@@ -1237,7 +1237,7 @@ internal static unsafe partial class Program
             var profiler = new FrameProfiler
             {
                 Context = () => FormattableString.Invariant(
-                    $"screen {live?.ScriptScreen ?? "viewer"}, {profiledWidth}x{profiledHeight}, zoom {renderer.Zoom}"),
+                    $"screen {live?.ScriptScreen ?? "viewer"}, {profiledWidth}x{profiledHeight}, zoom {renderer.Zoom}, speed {renderer.Speed}"),
             };
             OriginalCursors? cursors = live is not null ? new OriginalCursors(live.Content) : null;
             LotZoom[] sortedZoomLevels = [.. Enum.GetValues<LotZoom>().OrderBy(static z => (int)z)];
@@ -1374,6 +1374,9 @@ internal static unsafe partial class Program
                     {
                         throw FrameFailure("SDL_WaitAndAcquireGPUSwapchainTexture");
                     }
+
+                    if (swapchain != nint.Zero && targets is not null && activeRecorder is null && renderer.DrawsLot && !profiler.SyncGpu)
+                        GpuPassTimer.BeginFrame(device, command, playing: renderer.Speed != 0);
 
                     long loopStamp = System.Diagnostics.Stopwatch.GetTimestamp();
                     double dtSeconds = Math.Clamp(System.Diagnostics.Stopwatch.GetElapsedTime(lastLoopStamp, loopStamp).TotalSeconds, 0.0, 0.1);
@@ -2080,6 +2083,7 @@ internal static unsafe partial class Program
                         }
 
                         renderer.Encode(command, targets.Color, targets.Depth, targets.MsaaColor, targets.MsaaDepth);
+                        GpuPassTimer.Submit(framesInFlight);
                         profiler.Mark("encode");
 
                         var blit = new SDL_GPUBlitInfo
@@ -2216,6 +2220,7 @@ internal static unsafe partial class Program
                 }
                 catch
                 {
+                    GpuPassTimer.Abort();
                     if (!commandSubmitted)
                     {
                         _ = SDL_SubmitGPUCommandBuffer(command);
@@ -2224,6 +2229,9 @@ internal static unsafe partial class Program
                     throw;
                 }
             }
+
+            GpuPassTimer.Stop();
+            profiler.Finish();
         }
         finally
         {
@@ -2236,6 +2244,7 @@ internal static unsafe partial class Program
 
             try
             {
+                GpuPassTimer.Stop();
                 DrainFramesInFlight();
             }
             finally

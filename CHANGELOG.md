@@ -2,6 +2,42 @@
 
 All notable changes to **Plumbob Engine** are documented in this file.
 
+## [0.12.6] - 2027-01-01
+
+### Buy Mode
+
+- With **CC Folder Browser** on, your custom content now stays in its usual Buy Mode categories and also appears under **Folders**.
+- The **Folders** tab now has a scrolling folder list with item counts and readable names, and opens on all your custom content.
+
+### Fixes
+
+- Build Mode previews no longer disappear under the grass. The outline, the ghost of what you are placing and the floor brush now show on top of the lawn.
+
+## [0.12.5] - 2026-12-31
+
+### Fixes
+
+- **Dogs no longer pee over and over.** Stray and family dogs could mistake an object they can’t reach for a favorite spot, so they kept trying without ever finishing. Homes you have already saved are fixed when you open them.
+
+## [0.12.4] - 2026-12-31
+
+### Fixes
+
+- Enhanced Lighting no longer switches itself off when you move the view across a lot where several Sims are moving at once.
+
+## [0.12.3] - 2026-12-31
+
+### Performance
+
+- **Playing is lighter on your graphics card.** The parts of the house where nothing moves are kept between frames instead of being drawn again, with or without Enhanced Lighting. Older Macs should benefit most.
+- **Enhanced Lighting is lighter and smoother.** Light and shadows take less work to draw on every computer, and jagged shadow edges are now soft. If the game still runs slowly up close, light detail can drop one step further until it recovers. The house and Sims stay sharp.
+- **Choose your own light detail.** Graphics options have a new Light Detail page, from 1 (Sharpest) to 6 (Softest). Auto suits most computers.
+- Logs now show how long the graphics card spends on each part of the picture, so sending us your log is enough to find out what slows your game down.
+
+### Fixes
+
+- Wall tops, windows and room corners no longer flicker with bright lines while you zoom with Enhanced Lighting on.
+
 ## [0.12.2] - 2026-12-31
 
 ### Fixes

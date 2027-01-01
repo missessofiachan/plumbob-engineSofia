@@ -6870,6 +6870,31 @@ flows = {
         shot {shots}/view-lighting-5-live.png
         quit
     """,
+    "discord-options": """
+        autodismiss
+        waitfor lot
+        waitfor quiet
+        key f5
+        wait 10
+        control Play Options
+        control Next Play Page
+        control Next Play Page
+        control Next Play Page
+        wait 20
+        shot {shots}/discord-default.png
+        control Share Gameplay Details, off
+        wait 10
+        shot {shots}/discord-details.png
+        control Show on Discord, on
+        wait 10
+        shot {shots}/discord-off.png
+        control Show on Discord, off
+        wait 10
+        hover Share Gameplay Details, off
+        wait 10
+        shot {shots}/discord-restored.png
+        quit
+    """,
     "options": """
         autodismiss
         waitfor lot
@@ -8512,6 +8537,7 @@ flows = {
         key f5
         wait 10
         control Play Options
+        control Next Play Page
         control Next Play Page
         control Next Play Page
         control Next Play Page

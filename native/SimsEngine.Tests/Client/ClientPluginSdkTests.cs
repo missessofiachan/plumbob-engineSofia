@@ -63,9 +63,13 @@ public sealed class ClientPluginSdkTests
 
             var pack = Assert.Single(content.Packs.Ordered);
             Assert.NotNull(pack.Manifest.OptionsPages);
-            var page = Assert.Single(pack.Manifest.OptionsPages!);
-            Assert.Equal("graphics", page.Category);
-            Assert.Equal("lighting-settings", page.PanelId);
+            Assert.Equal(["Enhanced Graphics", "Light Detail"], pack.Manifest.OptionsPages!.Select(it => it.Title));
+            Assert.All(pack.Manifest.OptionsPages!, it => Assert.Equal("graphics", it.Category));
+            Assert.All(pack.Manifest.OptionsPages!, it => Assert.Equal("lighting-settings", it.PanelId));
+            var detail = Assert.Single(pack.Manifest.OptionsPages![1].Items);
+            Assert.Equal("auto", detail.DefaultValue);
+            Assert.Equal(["auto", "1", "2", "3", "4", "5", "6"], detail.Choices!.Select(it => it.Value));
+            var page = pack.Manifest.OptionsPages![0];
             Assert.Equal(6, page.Items.Count);
             var grass = Assert.Single(page.Items, item => item.Key == "grass3d");
             Assert.Equal("enabled", grass.EnabledWhen);
@@ -122,8 +126,9 @@ public sealed class ClientPluginSdkTests
             var panel = new OriginalOptionsPanelOverlay(fullContent, new UIDevice(), strings, font);
             var canvas = new CGSize(800, 600);
 
-            Assert.Equal(4, panel.TotalSubpages(OriginalOptionsPanelOverlay.Page.Graphics));
-            Assert.Equal(6, panel.TotalSubpages(OriginalOptionsPanelOverlay.Page.Play));
+            Assert.Equal(5, panel.TotalSubpages(OriginalOptionsPanelOverlay.Page.Graphics));
+            int firstPlayPlugin = DiscordPresence.Available ? 4 : 3;
+            Assert.Equal(firstPlayPlugin + 2, panel.TotalSubpages(OriginalOptionsPanelOverlay.Page.Play));
 
             static bool Intersects(CGRect a, CGRect b) =>
                 a.MinX < b.MaxX && b.MinX < a.MaxX && a.MinY < b.MaxY && b.MinY < a.MaxY;
@@ -154,7 +159,12 @@ public sealed class ClientPluginSdkTests
                 }
             }
 
-            panel.SelectSubpage(OriginalOptionsPanelOverlay.Page.Play, 4);
+            if (DiscordPresence.Available)
+            {
+                panel.SelectSubpage(OriginalOptionsPanelOverlay.Page.Play, 3);
+                Assert.Equal("Discord", panel.CurrentSubpageTitle);
+            }
+            panel.SelectSubpage(OriginalOptionsPanelOverlay.Page.Play, firstPlayPlugin);
             Assert.Equal("Seasons", panel.CurrentSubpageTitle);
             var nextSeasonLen = Assert.Single(panel.Controls(canvas), c => c.Label == "Next Season Length");
             var hit = panel.PluginOptionAt(new CGPoint(nextSeasonLen.Rect.MidX, nextSeasonLen.Rect.MidY), canvas);
@@ -192,7 +202,7 @@ public sealed class ClientPluginSdkTests
             Assert.Contains(panel.Controls(canvas), c => c.Label == "Enhanced Lighting, off");
             Assert.True(panel.PluginOptionAt(checkbox, canvas) is { Action: "toggle-enabled", EnableLighting: false });
             Assert.Null(panel.PluginOptionAt(new CGPoint(air.Rect.MidX, air.Rect.MidY), canvas));
-            panel.SelectSubpage(OriginalOptionsPanelOverlay.Page.Play, 5);
+            panel.SelectSubpage(OriginalOptionsPanelOverlay.Page.Play, firstPlayPlugin + 1);
             Assert.DoesNotContain(panel.Controls(canvas), c => c.Label.StartsWith("Autonomy Style", StringComparison.Ordinal));
         }
         finally
@@ -592,13 +602,24 @@ public sealed class ClientPluginSdkTests
             CheckLighting(true, false);
             serverHost.PanelAction("local.lighting", "lighting-settings", "toggle-grass3d");
             CheckLighting(true, false, false);
+            string DetailShown() => JsonSerializer.SerializeToElement(serverHost.PanelState()).EnumerateArray()
+                .Single(p => p.GetProperty("panelId").GetString() == "lighting-settings")
+                .GetProperty("values").GetProperty("light-detail").GetString()!;
+            Assert.Equal("auto", DetailShown());
+            serverHost.PanelAction("local.lighting", "lighting-settings", "detail-7");
+            Assert.Equal("auto", DetailShown());
+            serverHost.PanelAction("local.lighting", "lighting-settings", "detail-4");
+            Assert.Equal("4", DetailShown());
             serverHost.CommitNeighborhood();
+            serverHost.PanelAction("local.lighting", "lighting-settings", "detail-auto");
+            Assert.Equal("auto", DetailShown());
             serverHost.PanelAction("local.lighting", "lighting-settings", "toggle-grass3d");
             serverHost.PanelAction("local.lighting", "lighting-settings", "toggle-atmosphere");
             serverHost.PanelAction("local.lighting", "lighting-settings", "toggle-enabled");
             CheckLighting(false);
             serverHost.ReloadNeighborhood(userData);
             CheckLighting(true, false, false);
+            Assert.Equal("4", DetailShown());
         }
         finally
         {
@@ -897,7 +918,7 @@ public sealed class ClientPluginSdkTests
     }
 
     [Fact]
-    public void CameraLightingTracksHalfResolutionPansAndLimitsReprojectionToSmoothZoom()
+    public void CameraLightingTracksReducedResolutionPansAndLimitsReprojectionToSmoothZoom()
     {
         var temp = Directory.CreateTempSubdirectory();
         try
@@ -933,7 +954,7 @@ public sealed class ClientPluginSdkTests
                 {
                     Assert.NotEqual(copy.Source.Id, copy.Destination.Id);
                     int dy = i % 2 == 0 ? 1 : 0;
-                    var expected = copy.Source.Width == 3456 ? (1, dy) : (x % 2 == 0 ? 1 : 0, y % 2 == 0 ? dy : 0);
+                    var expected = copy.Source.Width == 3456 ? (1, dy) : (Moved(x, 1), Moved(y, dy));
                     Assert.Equal(expected, (copy.Dx, copy.Dy));
                 }
                 foreach (string shader in new[] { "ambient.frag", "objectAoFilter.frag", "sunFilter.frag", "ambientBlur.frag" })
@@ -943,7 +964,7 @@ public sealed class ClientPluginSdkTests
                     {
                         Assert.True(pass.LoadTarget);
                         Assert.NotEmpty(pass.Scissors);
-                        int area = shader == "ambientBlur.frag" ? 3456 * 1930 : 1728 * 965;
+                        int area = shader == "ambientBlur.frag" ? 3456 * 1930 : 864 * 483;
                         Assert.True(pass.Scissors.Sum(r => r.Width * r.Height) < area / 2);
                     }
                     else
@@ -952,6 +973,8 @@ public sealed class ClientPluginSdkTests
                     }
                 }
             }
+
+            static int Moved(int to, int by) => (int)MathF.Floor(to / 4f) - (int)MathF.Floor((to - by) / 4f);
 
             Vector4 ZoomHistory(float scale, bool interpolating, long revision)
             {
@@ -964,9 +987,8 @@ public sealed class ClientPluginSdkTests
                 var context = new RecordingPluginRenderContext(PluginRenderStage.Lighting, view, targets, ids);
                 host.RenderStage(PluginRenderStage.Lighting, _ => context);
                 var pass = Assert.Single(context.Passes, p => p.Shader.EndsWith("/ambientBlur.frag", StringComparison.Ordinal));
-                var expectedSize = interpolating && scale >= 3f ? (1152, 644) : (1728, 965);
                 foreach (string key in new[] { "sunRaw0", "objAoRaw0" })
-                    Assert.Equal(expectedSize, (targets[key].Width, targets[key].Height));
+                    Assert.Equal((864, 483), (targets[key].Width, targets[key].Height));
                 Assert.Contains(context.Passes, p => p.Shader.EndsWith("/objectAo.frag", StringComparison.Ordinal));
                 Assert.True(context.TryGetSharedTexture("lighting.resolved", out var light));
                 Assert.Equal((3456, 1930), (light.Width, light.Height));
@@ -981,14 +1003,18 @@ public sealed class ClientPluginSdkTests
             Assert.Equal(new Vector4(-5.25f, 4.5f, 1.9f, 0), ZoomHistory(0.825f, true, 3));
             Assert.Equal(Vector4.Zero, ZoomHistory(1.25f, false, 3));
 
+            host.RenderStage(PluginRenderStage.Lighting, _ => new RecordingPluginRenderContext(
+                PluginRenderStage.Lighting, scene with { CanvasSize = new(1280, 900), ViewportScale = 1f }, targets, ids));
+
             foreach (var (size, debug) in new[] { (new Vector2(1280, 900), 0), (scene.CanvasSize, 1) })
             {
                 var view = scene with { CanvasSize = size, DebugViewMode = debug, IsZoomInterpolating = true };
                 var context = new RecordingPluginRenderContext(PluginRenderStage.Lighting, view, targets, ids);
                 host.RenderStage(PluginRenderStage.Lighting, _ => context);
                 var ao = Assert.Single(context.Passes, p => p.Shader.EndsWith("/objectAo.frag", StringComparison.Ordinal));
-                Assert.Equal(1f, ao.Uniforms[3].W);
-                Assert.Equal(size, new Vector2(targets["objAoRaw0"].Width, targets["objAoRaw0"].Height));
+                float cell = debug == 0 ? 4f : 1f;
+                Assert.Equal(cell, ao.Uniforms[3].W);
+                Assert.Equal(size / cell, new Vector2(targets["objAoRaw0"].Width, targets["objAoRaw0"].Height));
             }
         }
         finally
@@ -1077,14 +1103,14 @@ public sealed class ClientPluginSdkTests
                 {
                     var pass = Assert.Single(context.PassScissors, p => p.Shader.EndsWith(shader, StringComparison.Ordinal));
                     Assert.True(pass.LoadTarget);
-                    int scale = shader == "ambientBlur.frag" ? 2 : 1;
+                    int cell = shader == "ambientBlur.frag" ? 1 : 4;
                     if (shader == "objectAoFilter.frag")
                         Assert.Equal(centers.Length, pass.Scissors.Length);
                     else
                         Assert.InRange(pass.Scissors.Length, 1, centers.Length + 1);
                     foreach (int x in centers)
-                        Assert.Contains(pass.Scissors, r => r.X <= (x - 20) * scale && r.X + r.Width >= (x + 20) * scale
-                            && r.Y <= 280 * scale && r.Y + r.Height >= 320 * scale && r.Width < 1280 * scale);
+                        Assert.Contains(pass.Scissors, r => r.X * cell <= (x - 20) * 2 && (r.X + r.Width) * cell >= (x + 20) * 2
+                            && r.Y * cell <= 280 * 2 && (r.Y + r.Height) * cell >= 320 * 2 && r.Width * cell < 2560);
                 }
                 for (int i = 0; ; i++)
                 {
@@ -1305,6 +1331,67 @@ public sealed class ClientPluginSdkTests
         }
     }
 
+    [Theory]
+    [InlineData(-12, 0)]
+    [InlineData(12, 0)]
+    [InlineData(0, 12)]
+    [InlineData(1, 0)]
+    [InlineData(12, 12)]
+    public void PanningPastManyMovingSimsRelightsEachOfThem(int panX, int panY)
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            var content = new GameContent(CreateMinimalGameRoot(temp.FullName), [Path.Combine(RepoRoot, "packs", "lighting")]);
+            ModManager.TrustAllPlugins(content, temp.FullName);
+            using var host = new ClientPluginHost(content, temp.FullName);
+            var lighting = JsonSerializer.SerializeToUtf8Bytes(new { enabled = true, shadows = true, ao = true, cycle = true });
+            host.ApplyServerStates(JsonSerializer.SerializeToElement(new
+            {
+                states = new[] { new { packId = "local.lighting", data = Convert.ToBase64String(lighting) } }
+            }));
+            var ids = new RefInt();
+            var targets = new Dictionary<string, PluginTextureHandle>(StringComparer.Ordinal);
+            var scene = new PluginLotRenderState(
+                House: 5, SceneRevision: 1, CameraOrientation: 0, ViewLevel: 1, RoofsVisible: false,
+                LotWidth: 64, LotHeight: 64, ViewportOrigin: Vector2.Zero, ViewportScale: 2f,
+                CanvasSize: new(2560, 1916), LotHeightFrame: new(0, 0, 8, 4), IndoorBaseAltitude: 0,
+                WorldShadowViewport: new(0, 0, 1, 1), Speed: 1, DeltaSeconds: 0, DebugViewMode: 0,
+                ShadowsEnabled: true, SunDirectionOverride: null, TimeOverrideSeconds: 0,
+                Lights: [.. Enumerable.Range(0, 6).Select(i => new PluginPointLight(400 + 20 * i, 400, 0, 1))]);
+            Vector4[] sims = [.. Enumerable.Range(0, 8).Select(i => new Vector4(150 + 280 * (i % 4), 250 + 400 * (i / 4), 180 + 280 * (i % 4), 310 + 400 * (i / 4)))];
+
+            RecordingPluginRenderContext Draw(PluginLotRenderState view)
+            {
+                var context = new RecordingPluginRenderContext(PluginRenderStage.Lighting, view, targets, ids);
+                host.RenderStage(PluginRenderStage.Lighting, _ => context);
+                return context;
+            }
+
+            Draw(scene);
+            var panned = Draw(scene with
+            {
+                ViewportOrigin = new(panX, panY),
+                AnimationSequence = 1,
+                PreviousAnimationSequence = 0,
+                AnimationDirtySceneBoxes = sims,
+            });
+
+            Assert.Contains(panned.Passes, p => p.Shader.EndsWith("ambientApply.frag", StringComparison.Ordinal));
+            var lamps = Assert.Single(panned.PassScissors, p => p.Shader.EndsWith("lampStatic.frag", StringComparison.Ordinal)).Scissors;
+            Assert.InRange(lamps.Length, 1, 8);
+            Assert.All(sims, sim =>
+            {
+                var at = (new Vector2(sim.X + sim.Z, sim.Y + sim.W) + new Vector2(panX, panY)) / 4f;
+                Assert.Contains(lamps, r => at.X >= r.X && at.X < r.X + r.Width && at.Y >= r.Y && at.Y < r.Y + r.Height);
+            });
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void InsetViewKeepsMainViewLightingCached()
     {
@@ -1366,7 +1453,7 @@ public sealed class ClientPluginSdkTests
     }
 
     [Fact]
-    public void ZoomingAndSwitchingLampsSpreadTheirRedrawsOverFrames()
+    public void ZoomingRelightsEveryFrameAndSwitchedLampsSpreadTheirRedraws()
     {
         var temp = Directory.CreateTempSubdirectory();
         try
@@ -1387,7 +1474,7 @@ public sealed class ClientPluginSdkTests
                 CanvasSize: new(2560, 1916), LotHeightFrame: new(0, 0, 8, 4), IndoorBaseAltitude: 0,
                 WorldShadowViewport: new(0, 0, 1, 1), Speed: 1, DeltaSeconds: 0, DebugViewMode: 0,
                 ShadowsEnabled: true, SunDirectionOverride: null, TimeOverrideSeconds: 0, Lights: [.. Enumerable.Range(0, 6).Select(i => new PluginPointLight(400 + 20 * i, 400, 0, 1))]);
-            const int full = 1280 * 958;
+            const int full = 640 * 479;
 
             Dictionary<string, int> Draw(PluginLotRenderState view)
             {
@@ -1420,9 +1507,8 @@ public sealed class ClientPluginSdkTests
             foreach (float scale in new[] { 2.5f, 2.6f, 2.7f, 2.8f })
             {
                 var areas = Draw(scene with { ViewportScale = scale, IsZoomInterpolating = true, HostRenderSignature = 1 });
-                Assert.InRange(areas["ambient.frag"], full / 4, full / 2);
-                Assert.Equal(areas["ambient.frag"], areas["lampLightLive.frag"]);
-                Assert.Equal(areas["ambient.frag"], areas["objectAoFilter.frag"]);
+                Assert.All(["ambient.frag", "lampLightLive.frag", "objectAoFilter.frag"], pass => Assert.Equal(full, areas[pass]));
+                Assert.DoesNotContain("zoomLight.frag", areas.Keys);
             }
 
             var landed = scene with { ViewportScale = 2.9f };

@@ -1807,6 +1807,11 @@ public sealed class OriginalNeighborhoodOverlay
         _neighborhoodNumberImage = null;
     }
 
+    public string TownName(int neighborhood) =>
+        _townNames.TryGetValue(neighborhood, out string? name) && !string.IsNullOrWhiteSpace(name)
+            ? name
+            : SaveManager.DefaultNeighborhoodName(neighborhood);
+
     public void SetTownName(int neighborhood, string name)
     {
         if (!string.IsNullOrWhiteSpace(name))
@@ -2387,10 +2392,7 @@ public sealed class OriginalNeighborhoodOverlay
 
         if (action == BannerAction.Neighborhoods && Mode == 1)
         {
-            string currentName = _townNames.TryGetValue(Neighborhood, out string? n) && !string.IsNullOrWhiteSpace(n)
-                ? n
-                : $"Neighborhood {Neighborhood.ToString(CultureInfo.InvariantCulture)}";
-            return $"{text}: {currentName}";
+            return $"{text}: {TownName(Neighborhood)}";
         }
         return text;
     }

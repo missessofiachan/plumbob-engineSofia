@@ -9,6 +9,27 @@ namespace SimsEngine.Tests;
 public sealed class ObjectRegistryTests
 {
     [Fact]
+    public void LinkedRecipesUseInstalledFoodEvenWhenDownloadsOverrideIt()
+    {
+        const uint food = 0xd6905815, chili = 0xea4d0001;
+        var game = Directory.CreateTempSubdirectory("registry-food").FullName;
+        try
+        {
+            var objects = Directory.CreateDirectory(Path.Combine(game, "GameData", "Objects"));
+            var downloads = Directory.CreateDirectory(Path.Combine(game, "Downloads"));
+            File.WriteAllBytes(Path.Combine(objects.FullName, "Food.iff"), Definition(food, type: 4));
+            File.WriteAllBytes(Path.Combine(downloads.FullName, "Override.iff"), Definition(food, type: 1));
+            var recipe = Path.Combine(game, "Chili.iff");
+            File.WriteAllBytes(recipe, ChunkBuilder.File(("PVAR", 1, new ChunkBuilder().U32(food).U32(chili).U16(0).ToArray())));
+            var registry = ObjectRegistry.Scan(game);
+            registry.RegisterLinkedObjects([recipe]);
+            Assert.Equal(ObjectScan.Downloads, registry.Find(food)!.Scan);
+            Assert.Equal(4, registry.Find(chili)!.Definition[ObjdField.Type]);
+        }
+        finally { Directory.Delete(game, true); }
+    }
+
+    [Fact]
     public void ObjectDefinitionReadsSignedThumbnailGraphicIndex()
     {
         var fields = Enumerable.Range(0, 81).Select(_ => (ushort)0).ToArray();

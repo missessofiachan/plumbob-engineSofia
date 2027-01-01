@@ -1690,6 +1690,14 @@ internal static partial class RouteExecutor
         }
         if (!allowCrossRoom && map.RoomAt(startTile.X, startTile.Y) != endRoom)
             return false;
+        if (destination == person.Position && startTileOverride is null && startCellCenterOverride is null &&
+            !world.CaptureExecutionTrace)
+        {
+            path.Add(new RouteWaypoint(endTile.X, endTile.Y, destination.X, destination.Y,
+                destination.X, destination.Y, true));
+            pathCost = 0;
+            return true;
+        }
         if (TryBuildFloorPartition(world, person, anchor, allowCrossRoom, stack, startTileOverride, startCellCenterOverride) is not { } partition)
             return false;
         try

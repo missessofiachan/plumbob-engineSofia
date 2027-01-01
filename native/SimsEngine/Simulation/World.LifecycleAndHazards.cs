@@ -1395,17 +1395,7 @@ public sealed partial class SimulationWorld
 
     public void InitializeCreatedPerson(XPerson person)
     {
-        var neighbor = BindPersonToNeighborRecord(person);
-        if (neighbor is not null)
-        {
-            foreach (var (otherId, values) in neighbor.Relationships.Snapshot())
-            {
-                var targetId = checked((short)otherId);
-                person.Relationships.Resize(targetId, values.Count);
-                for (var index = 0; index < values.Count; index++)
-                    person.Relationships.Set(targetId, index, values[index]);
-            }
-        }
+        BindPersonToNeighborRecord(person);
 
         if (Enumerable.Range(0x2e, 8).All(field => person.PersonData[field] <= 10))
             RandomizeCreatedPersonInterests(person);

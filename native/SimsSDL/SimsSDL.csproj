@@ -5,7 +5,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <AssemblyName>SimsSDL</AssemblyName>
     <RootNamespace>SimsSDL</RootNamespace>
-    <Version>0.12.2</Version>
+    <Version>0.12.6</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>..\..\dist\sims1-icon.ico</ApplicationIcon>
@@ -19,6 +19,7 @@
   <ItemGroup>
     <Compile Include="../../sofia/SimsSDL/**/*.cs" Link="sofia/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../StudioSession.cs" Link="StudioSession.cs" />
+    <PackageReference Include="DiscordRichPresence" Version="1.6.1.70" />
     <PackageReference Include="NLayer" Version="3.0.1" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
     <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />

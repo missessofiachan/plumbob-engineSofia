@@ -1028,6 +1028,12 @@ internal sealed partial class LiveController
             Ui.Gameplay.DragAction(Local(point), LogicalCanvas);
             return;
         }
+        if (Ui.Buy.DraggingFolderScroll)
+        {
+            Pointer = point;
+            Ui.Buy.DragFolderScroll(Local(point), LogicalCanvas);
+            return;
+        }
         if (Ui.GameDialog?.DragScrollbar(point, OverlayScale, release: false) == true)
         {
             Pointer = point;
@@ -1227,6 +1233,13 @@ internal sealed partial class LiveController
             if (creator.EndSelectorPress(point, _canvas, Ui.OptionsPanel.PlayOptions.QuickTips) &&
                 Ui.HouseholdCreation == creator && Ui.GameDialog == null && !Ui.Loading)
                 Click(point);
+            return;
+        }
+        if (Ui.Buy.DraggingFolderScroll)
+        {
+            Pointer = point;
+            Ui.Buy.EndFolderScroll();
+            PrimaryGesture = false;
             return;
         }
         if (Ui.GameDialog?.DragScrollbar(point, OverlayScale, release: true) == true)
@@ -1957,6 +1970,12 @@ internal sealed partial class LiveController
                 {
                     SellHeldObject();
                     UpdatePlacement(point);
+                    return;
+                }
+
+                if (!Ui.CatalogSearch.ShowingResults && (!Ui.ShowsDisposePanel || local.X < 220) && Ui.Buy.BeginFolderScroll(local, LogicalCanvas))
+                {
+                    PrimaryGesture = Ui.Buy.DraggingFolderScroll;
                     return;
                 }
 

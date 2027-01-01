@@ -1222,6 +1222,7 @@ internal sealed partial class LiveController
         _clientPlugins = null;
         _lotThumbnails?.Dispose();
         _lotThumbnails = null;
+        StopDiscordPresence();
         _audio?.Close();
         _audio = null;
         _lastAudioSceneRevision = -1;
@@ -2656,6 +2657,7 @@ internal sealed partial class LiveController
 
     private void SavePlayOptions(OriginalOptionsPanelOverlay.PlayOptionsState updated, bool suppressSound = false)
     {
+        _nextDiscordUpdate = 0;
         Ui.OptionsPanel.PlayOptions = updated;
         UpdateDiscordPresence(force: true);
         Ui.OptionsPanel.EffectiveUIScale = Renderer.UIScale;

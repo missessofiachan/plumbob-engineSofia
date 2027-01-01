@@ -104,6 +104,8 @@ public sealed class SaveManagerTests
 
             string renamedUnimported = SaveManager.RenameNeighborhood(game, dataRoot, "player", 2, "Livin Large");
             Assert.Equal("Livin Large", renamedUnimported);
+            Assert.Equal("Livin Large", SaveManager.NeighborhoodName(game, dataRoot, "player", 2));
+            Assert.Equal("Neighborhood 1", SaveManager.NeighborhoodName(game, dataRoot, "player", 1));
             Assert.False(File.Exists(Path.Combine(game, "UserData2", "Town.json")));
             string profileN2Dir = Path.Combine(SaveManager.ProfileDirectory(dataRoot, "player"), "UserData2");
             Assert.True(File.Exists(Path.Combine(profileN2Dir, "Town.json")));

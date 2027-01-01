@@ -321,6 +321,7 @@ public sealed partial class LotRenderer : IDisposable
     private AvatarVertex[] _floorBrushVertices = [];
     private GPUBuffer? _floorBrushBuffer;
     private bool _floorBrushDirty;
+    private bool _floorBrushOnGround;
     private string? _floorBrushTextureKey;
     private (int Width, int Height, bool Depth8, byte[] Pixels)? _floorBrushPixels;
     private GPUTexture? _floorBrushTexture;

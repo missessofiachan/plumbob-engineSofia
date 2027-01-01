@@ -6,12 +6,18 @@ namespace SimsEngine.Content;
 
 internal static class ObjectVariant
 {
-    internal static IffFile? Resolve(IffFile file, IffChunk link, IReadOnlyDictionary<uint, ObjectEntry> objects)
+    internal static IffFile? Resolve(IffFile file, IffChunk link, IReadOnlyDictionary<uint, ObjectEntry> objects,
+        IReadOnlyList<ObjectEntry> allEntries)
     {
         var data = link.Data.Span;
-        if (data.Length is not (10 or 12 or 14 or 16) || !objects.TryGetValue(BinaryPrimitives.ReadUInt32LittleEndian(data), out var source) ||
-            source.Scan is ObjectScan.Downloads or ObjectScan.People or ObjectScan.UserObjects ||
-            source.Definition[ObjdField.MasterId] != 0) return null;
+        if (data.Length is not (10 or 12 or 14 or 16)) return null;
+        var parent = BinaryPrimitives.ReadUInt32LittleEndian(data);
+        if (!objects.TryGetValue(parent, out var source)) return null;
+        static bool IsTemplate(ObjectEntry entry) =>
+            entry.Scan is not (ObjectScan.Downloads or ObjectScan.People or ObjectScan.UserObjects);
+        if (!IsTemplate(source))
+            source = allEntries.LastOrDefault(entry => entry.Guid == parent && IsTemplate(entry));
+        if (source is null || source.Definition[ObjdField.MasterId] != 0) return null;
         var guid = BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
         if (guid == 0 || objects.ContainsKey(guid)) return null;
         var fields = source.Chunk.Data.ToArray();
@@ -60,7 +66,6 @@ internal static class ObjectVariant
         var art = file.Chunks.Where(c => c.Type == ResourceType.Dgrp || c.Type == ResourceType.Spr2 ||
             c.Type == ResourceType.Parse("PHGT") && c.Id == 1 ||
             c.Type == ResourceType.Palt || c.Type == ResourceType.Bmp || c.Type == ResourceType.Ctss);
-        var parent = BinaryPrimitives.ReadUInt32LittleEndian(data);
         IffChunk Localize(IffChunk chunk)
         {
             if (chunk.Type != ResourceType.Bhav) return chunk;

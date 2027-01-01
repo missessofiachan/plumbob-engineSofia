@@ -2019,7 +2019,7 @@ public sealed class GPUContext : IDisposable
             return _batchCopy;
         if (_batchCommand == nint.Zero)
             return nint.Zero;
-        nint copy = SDL_BeginGPUCopyPass(_batchCommand);
+        nint copy = SDL_BeginGPUCopyPass(_batchCommand, "Uploads");
         if (copy == nint.Zero)
             throw new SDLError("SDL_BeginGPUCopyPass");
         _batchCopy = copy;

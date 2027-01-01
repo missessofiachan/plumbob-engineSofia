@@ -4,7 +4,7 @@ using SimsSDL;
 
 namespace SimsSDL.UI;
 
-public sealed class OriginalBuyOverlay
+public sealed partial class OriginalBuyOverlay
 {
     public abstract record Action
     {
@@ -53,14 +53,12 @@ public sealed class OriginalBuyOverlay
     private List<OriginalGameplayOverlay.Image?> _previews = [];
     private readonly Dictionary<string, OriginalGameplayOverlay.Image> _priceTips = new(StringComparer.Ordinal);
     private readonly Dictionary<string, OriginalGameplayOverlay.Image> _pluginTextCache = new(StringComparer.Ordinal);
-    private readonly Dictionary<uint, OriginalGameplayOverlay.Image> _solidColorCache = new();
     private List<OriginalGameplayOverlay.Part> _footer = [];
     private string _statusKey = string.Empty;
     private (string Clock, string Money)? _pendingStatus;
 
     private IReadOnlyList<BuyCatalogPluginView> _pluginViews = [];
     private int _pluginScrollOffset;
-    private const int PluginVisibleRows = 4;
     private const int MaxDisplayedPluginViews = 6;
     private int DisplayedPluginViewCount => Math.Min(_pluginViews.Count, MaxDisplayedPluginViews);
 
@@ -141,6 +139,8 @@ public sealed class OriginalBuyOverlay
             return OriginalGameplayOverlay.CreateImage(device, pixels.Width, pixels.Height, pixels.Rgba, magenta: true);
         }
 
+
+        LoadFolderArt(content);
 
         _buttons = new OriginalGameplayOverlay.Image[OriginalBuyLayout.Categories.Count];
         for (int i = 0; i < OriginalBuyLayout.Categories.Count; i++)
@@ -398,7 +398,7 @@ public sealed class OriginalBuyOverlay
                 {
                     ActivePluginCollectionId = refreshed.Collections.FirstOrDefault()?.Id;
                 }
-                int maxScroll = Math.Max(0, refreshed.Collections.Count - PluginVisibleRows);
+                int maxScroll = Math.Max(0, refreshed.Collections.Count - FolderRows);
                 _pluginScrollOffset = Math.Clamp(_pluginScrollOffset, 0, maxScroll);
             }
         }
@@ -604,43 +604,6 @@ public sealed class OriginalBuyOverlay
             OriginalBuyLayout.PluginCategoryIconHeight);
     }
 
-    private CGRect PluginBackRect(CGSize canvas)
-    {
-        double top = canvas.Height - 150;
-        return new CGRect(222, top + 52, 22, 92);
-    }
-
-    private CGRect PluginListRect(CGSize canvas)
-    {
-        double top = canvas.Height - 150;
-        double rightEdge = 392.0 + OriginalBuyLayout.ExtraLeftWidth(DisplayedPluginViewCount);
-        double leftEdge = 247.0;
-        return new CGRect(leftEdge, top + 52, Math.Max(120.0, rightEdge - leftEdge), 92);
-    }
-
-    private CGRect PluginRowRect(int visibleIndex, CGSize canvas, bool hasScrollbar)
-    {
-        var list = PluginListRect(canvas);
-        double rowW = hasScrollbar ? list.Width - 18 : list.Width - 4;
-        return new CGRect(list.X + 2, list.Y + 2 + visibleIndex * 22.5, rowW, 21.5);
-    }
-
-    private CGRect PluginScrollButtonRect(bool up, CGSize canvas)
-    {
-        var list = PluginListRect(canvas);
-        return new CGRect(list.MaxX - 16, up ? list.Y + 2 : list.MaxY - 18, 14, 16);
-    }
-
-    private OriginalGameplayOverlay.Image SolidImage(byte r, byte g, byte b, byte a = 255)
-    {
-        uint key = ((uint)r << 24) | ((uint)g << 16) | ((uint)b << 8) | a;
-        if (_solidColorCache.TryGetValue(key, out var cached))
-            return cached;
-        var img = OriginalGameplayOverlay.CreateImage(Device, 1, 1, [r, g, b, a]);
-        _solidColorCache[key] = img;
-        return img;
-    }
-
     private OriginalGameplayOverlay.Image? PluginLabelImage(string text, byte r, byte g, byte b)
     {
         string key = $"{r}:{g}:{b}:{text}";
@@ -728,21 +691,8 @@ public sealed class OriginalBuyOverlay
         int pluginCount = DisplayedPluginViewCount;
         if (ActivePluginView is { } activeView)
         {
-            var backRect = PluginBackRect(canvas);
-            if (Contains(backRect, point))
-                return (_strings.CatalogBackTip("Back"), backRect);
-
-            bool hasScroll = activeView.Collections.Count > PluginVisibleRows;
-            int visibleCount = Math.Min(PluginVisibleRows, Math.Max(0, activeView.Collections.Count - _pluginScrollOffset));
-            for (int r = 0; r < visibleCount; r++)
-            {
-                var rowRect = PluginRowRect(r, canvas, hasScroll);
-                if (Contains(rowRect, point))
-                {
-                    var col = activeView.Collections[_pluginScrollOffset + r];
-                    return (col.Tooltip ?? $"{col.Label} ({col.Count})", rowRect);
-                }
-            }
+            if (FolderToolTip(point, canvas) is { } folderTip)
+                return folderTip;
             if (Page is { } pluginPage)
             {
                 var prevRect = ArrowRect(false, canvas);
@@ -812,7 +762,7 @@ public sealed class OriginalBuyOverlay
         var controls = new List<(string Label, CGRect Rect)>();
         if (ActivePluginView is not null)
         {
-            controls.Add(("Back", PluginBackRect(canvas)));
+            AddFolderControls(controls, canvas);
         }
         else
         {
@@ -875,34 +825,8 @@ public sealed class OriginalBuyOverlay
         int pluginCount = DisplayedPluginViewCount;
         if (ActivePluginView is { } activeView)
         {
-            if (Contains(PluginBackRect(canvas), point))
-                return Action.ExitPluginView.Instance;
-
-            bool hasScroll = activeView.Collections.Count > PluginVisibleRows;
-            if (hasScroll)
-            {
-                if (Contains(PluginScrollButtonRect(up: true, canvas), point))
-                {
-                    _pluginScrollOffset = Math.Max(0, _pluginScrollOffset - 1);
-                    return null;
-                }
-                if (Contains(PluginScrollButtonRect(up: false, canvas), point))
-                {
-                    int maxScroll = Math.Max(0, activeView.Collections.Count - PluginVisibleRows);
-                    _pluginScrollOffset = Math.Min(maxScroll, _pluginScrollOffset + 1);
-                    return null;
-                }
-            }
-
-            int visibleCount = Math.Min(PluginVisibleRows, Math.Max(0, activeView.Collections.Count - _pluginScrollOffset));
-            for (int r = 0; r < visibleCount; r++)
-            {
-                if (Contains(PluginRowRect(r, canvas, hasScroll), point))
-                {
-                    var col = activeView.Collections[_pluginScrollOffset + r];
-                    return new Action.PluginCollection(activeView.PackId, activeView.TabId, col.Id);
-                }
-            }
+            if (FolderActionAt(point, canvas) is { } folderAction)
+                return folderAction;
 
             if (Page is not { } pluginPage)
                 return null;
@@ -1033,86 +957,7 @@ public sealed class OriginalBuyOverlay
         int pluginCount = DisplayedPluginViewCount;
         if (ActivePluginView is { } activePluginView)
         {
-            var backRect = PluginBackRect(canvas);
-            bool backHovered = HoveredPoint is { } bhp && Contains(backRect, bhp);
-            parts.Add(new OriginalGameplayOverlay.Part(
-                backHovered ? SolidImage(115, 215, 255, 245) : SolidImage(72, 118, 198, 242),
-                backRect));
-            parts.Add(new OriginalGameplayOverlay.Part(
-                backHovered ? SolidImage(36, 98, 172, 245) : SolidImage(16, 36, 92, 240),
-                new CGRect(backRect.X + 1, backRect.Y + 1, backRect.Width - 2, backRect.Height - 2)));
-            if (PluginLabelImage("<", backHovered ? (byte)255 : (byte)215, backHovered ? (byte)255 : (byte)235, 255) is { } backImg)
-            {
-                double bx = backRect.X + Math.Max(1, (backRect.Width - backImg.Size.Width) * 0.5);
-                double by = backRect.Y + Math.Max(1, (backRect.Height - backImg.Size.Height) * 0.5);
-                parts.Add(new OriginalGameplayOverlay.Part(backImg, new CGRect(bx, by, backImg.Size.Width, backImg.Size.Height)));
-            }
-
-            var listRect = PluginListRect(canvas);
-            parts.Add(new OriginalGameplayOverlay.Part(SolidImage(72, 118, 198, 242), listRect));
-            parts.Add(new OriginalGameplayOverlay.Part(SolidImage(10, 20, 62, 245), new CGRect(listRect.X + 1, listRect.Y + 1, listRect.Width - 2, listRect.Height - 2)));
-
-            bool hasScroll = activePluginView.Collections.Count > PluginVisibleRows;
-            if (activePluginView.Collections.Count == 0)
-            {
-                if (PluginLabelImage("No CC folders found", 165, 185, 220) is { } emptyImg)
-                {
-                    parts.Add(new OriginalGameplayOverlay.Part(emptyImg, new CGRect(listRect.X + 8, listRect.Y + 38, emptyImg.Size.Width, emptyImg.Size.Height)));
-                }
-            }
-            else
-            {
-                int visibleCount = Math.Min(PluginVisibleRows, Math.Max(0, activePluginView.Collections.Count - _pluginScrollOffset));
-                for (int r = 0; r < visibleCount; r++)
-                {
-                    var col = activePluginView.Collections[_pluginScrollOffset + r];
-                    var rowRect = PluginRowRect(r, canvas, hasScroll);
-                    bool selected = string.Equals(col.Id, ActivePluginCollectionId, StringComparison.Ordinal);
-                    bool hovered = HoveredPoint is { } hp && Contains(rowRect, hp);
-                    var rowImg = selected
-                        ? SolidImage(36, 118, 184, 242)
-                        : hovered
-                            ? SolidImage(28, 62, 134, 230)
-                            : SolidImage(16, 30, 82, 218);
-                    parts.Add(new OriginalGameplayOverlay.Part(rowImg, rowRect));
-
-                    string label = col.Label.Length > 17 ? col.Label[..16] + "…" : col.Label;
-                    string countText = $"({col.Count})";
-                    if (PluginLabelImage(label, selected ? (byte)255 : (byte)215, selected ? (byte)255 : (byte)230, 255) is { } nameImg)
-                    {
-                        double ny = rowRect.Y + Math.Max(1, (rowRect.Height - nameImg.Size.Height) * 0.5);
-                        parts.Add(new OriginalGameplayOverlay.Part(nameImg, new CGRect(rowRect.X + 5, ny, Math.Min(nameImg.Size.Width, rowRect.Width - 36), nameImg.Size.Height)));
-                    }
-                    if (PluginLabelImage(countText, selected ? (byte)160 : (byte)150, selected ? (byte)245 : (byte)190, 240) is { } cntImg)
-                    {
-                        double cy = rowRect.Y + Math.Max(1, (rowRect.Height - cntImg.Size.Height) * 0.5);
-                        parts.Add(new OriginalGameplayOverlay.Part(cntImg, new CGRect(rowRect.MaxX - cntImg.Size.Width - 4, cy, cntImg.Size.Width, cntImg.Size.Height)));
-                    }
-                }
-
-                if (hasScroll)
-                {
-                    int maxScroll = Math.Max(0, activePluginView.Collections.Count - PluginVisibleRows);
-                    foreach (bool up in new[] { true, false })
-                    {
-                        var btnRect = PluginScrollButtonRect(up, canvas);
-                        bool enabled = up ? _pluginScrollOffset > 0 : _pluginScrollOffset < maxScroll;
-                        bool hovered = enabled && HoveredPoint is { } hp && Contains(btnRect, hp);
-                        var btnImg = !enabled
-                            ? SolidImage(20, 30, 62, 180)
-                            : hovered
-                                ? SolidImage(52, 112, 194, 242)
-                                : SolidImage(28, 62, 128, 235);
-                        parts.Add(new OriginalGameplayOverlay.Part(btnImg, btnRect));
-                        if (PluginLabelImage(up ? "^" : "v", enabled ? (byte)235 : (byte)110, enabled ? (byte)245 : (byte)125, enabled ? (byte)255 : (byte)150) is { } arrImg)
-                        {
-                            double ax = btnRect.X + Math.Max(1, (btnRect.Width - arrImg.Size.Width) * 0.5);
-                            double ay = btnRect.Y + Math.Max(0, (btnRect.Height - arrImg.Size.Height) * 0.5);
-                            parts.Add(new OriginalGameplayOverlay.Part(arrImg, new CGRect(ax, ay, arrImg.Size.Width, arrImg.Size.Height)));
-                        }
-                    }
-                }
-            }
+            AddFolderParts(parts, canvas);
         }
         else
         {

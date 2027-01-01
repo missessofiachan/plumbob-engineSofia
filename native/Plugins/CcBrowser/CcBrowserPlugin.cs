@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SimsNative.Plugins;
 
 namespace Local.CcBrowser;
@@ -8,7 +9,7 @@ public sealed class CcBrowserPlugin : ISimsPlugin, IPluginBuyCatalogProvider
     private sealed record Configuration(
         string TabLabel = "Folders",
         string Hotkey = "f",
-        bool HideFromStandardCatalog = true);
+        bool HideFromStandardCatalog = false);
 
     private Configuration _config = new();
 
@@ -50,20 +51,30 @@ public sealed class CcBrowserPlugin : ISimsPlugin, IPluginBuyCatalogProvider
 
         var collections = byFolder
             .OrderBy(static kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(static kv => new PluginBuyCollection(
-                Id: kv.Key.ToLowerInvariant().Replace(' ', '-'),
-                Label: kv.Key,
-                Tooltip: $"{kv.Key} ({kv.Value.Count} item{(kv.Value.Count == 1 ? "" : "s")})",
-                Guids: [.. kv.Value]))
-            .ToArray();
+            .Select(static kv => Collection(kv.Key.ToLowerInvariant(), FriendlyName(kv.Key), [.. kv.Value]))
+            .ToList();
+        if (collections.Count > 1)
+            collections.Insert(0, Collection("*", "All custom content", [.. collections.SelectMany(static c => c.Guids)]));
 
         return new PluginBuyCatalogView(
             TabId: "cc-folders",
             TabLabel: string.IsNullOrWhiteSpace(_config.TabLabel) ? "Folders" : _config.TabLabel,
             Hotkey: string.IsNullOrWhiteSpace(_config.Hotkey) ? "f" : _config.Hotkey,
             HideMatchedFromStandardCatalog: _config.HideFromStandardCatalog,
-            Collections: collections);
+            Collections: [.. collections]);
     }
+
+    private static PluginBuyCollection Collection(string id, string label, uint[] guids) =>
+        new(id, label, $"{label} ({guids.Length} item{(guids.Length == 1 ? "" : "s")})", guids);
+
+    private static string FriendlyName(string folder) =>
+        string.Join(" / ", folder.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(static part =>
+            Regex.Replace(PackFolderName(part).Replace('_', ' '), @"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]{2,})|\s{2,}", " ").Trim()));
+
+    private static string PackFolderName(string part) =>
+        part.StartsWith("local.", StringComparison.OrdinalIgnoreCase) && part.Length > 6
+            ? char.ToUpperInvariant(part[6]) + part[7..].Replace('-', ' ')
+            : part;
 
     internal static string ExtractFolderLabel(string sourcePath)
     {

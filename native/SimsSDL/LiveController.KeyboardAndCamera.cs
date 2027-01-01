@@ -122,6 +122,14 @@ internal sealed partial class LiveController
             RefreshSearchHover();
             return;
         }
+        if (Ui.BuyMode && Ui.ShowsLot && Ui.GameDialog == null && !Ui.CatalogSearch.ShowingResults && Pointer is { } folderPoint
+            && Ui.Buy.WheelFolders(Local(folderPoint), LogicalCanvas, -Math.Sign(notches), out var folderPage))
+        {
+            if (folderPage is { } turn && Ui.Buy.ActivePluginView is { } view && Ui.Buy.ActivePluginCollectionId is { } folder)
+                RequestPluginCatalog(view.PackId, view.TabId, folder, offset: turn.Offset);
+            return;
+        }
+
         if (Ui.HelpVisible)
         {
             Ui.HelpOverlay.Scroll(notches > 0f ? -3 : notches < 0f ? 3 : 0);

@@ -1007,6 +1007,26 @@ public sealed partial class SimulationWorld
             return;
         }
 
+        var nextDate = AdvanceCalendarDate();
+        foreach (var item in (WalkOrder.Count > 0 ? (IEnumerable<XObject>)WalkOrder : Objects.Values).ToArray())
+        {
+            RecomputeObjectAge(item, nextDate);
+            DepreciateObjectForDay(item);
+        }
+        FamilyBudget?.AdvanceBudgetDay();
+        FanSeasons?.Update(this);
+    }
+
+    public void AdvanceCalendarAfterVisit(int days)
+    {
+        if (days <= 0) return;
+        Clock.RestoreProgress(Clock.Ticks, checked(Clock.Day + days));
+        for (int i = 0; i < days; i++) AdvanceCalendarDate();
+        FanSeasons?.Update(this);
+    }
+
+    private SimulationDate AdvanceCalendarDate()
+    {
         var date = CurrentDate ?? SimulationDate.Initial;
         var day = date.Day + 1;
         var month = date.Month;
@@ -1028,13 +1048,7 @@ public sealed partial class SimulationWorld
         this[SimulationGlobal.DayOfMonth] = nextDate.Day;
         this[SimulationGlobal.Month] = nextDate.Month;
         this[SimulationGlobal.Year] = nextDate.Year;
-        foreach (var item in (WalkOrder.Count > 0 ? (IEnumerable<XObject>)WalkOrder : Objects.Values).ToArray())
-        {
-            RecomputeObjectAge(item, nextDate);
-            DepreciateObjectForDay(item);
-        }
-        FamilyBudget?.AdvanceBudgetDay();
-        FanSeasons?.Update(this);
+        return nextDate;
     }
 
     private void RefreshPendingRoomGroups()

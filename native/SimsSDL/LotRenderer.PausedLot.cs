@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace SimsSDL;
 
 public sealed partial class LotRenderer
@@ -34,24 +36,40 @@ public sealed partial class LotRenderer
     private GPUTexture? _pausedColor;
     private GPUTexture? _pausedDepth;
 
-    private PausedLotKey? PausedView(SceneViewport view, Vector2 canvas)
+    private bool CanKeepLot([NotNullWhen(true)] out LotScene? kept, out Func<string, float, float> value)
     {
-        if (Speed != 0 || IsZoomInterpolating || AmbientDebug != 0 || Scene is not { ViewingBasement: false } scene ||
+        kept = null;
+        value = static (_, fallback) => fallback;
+        if (IsZoomInterpolating || AmbientDebug != 0 || Scene is not { ViewingBasement: false } scene ||
             !SuppressVanillaLightingActive || ClientPlugins is not { } plugins ||
             _placementBuffer is not null || _upperPlacementBuffer is not null || _floorBrushBuffer is not null ||
             _foundationSideBrush is not null || _finishPreview is not null || WallPaintPreview is not null ||
             (ShowsGhost && _placementGhost is not null) || (ShowsBuildCursor && BuildCursor is not null))
-            return null;
+            return false;
 
-        float Value(string name, float fallback = 0f) => plugins.Blackboard.GetValueOrDefault(name, fallback);
-        if (Value("lighting.active") <= 0.5f || Value("sky.precipitation") > 0f || Value("sky.thunder") > 0f)
+        value = (name, fallback) => plugins.Blackboard.GetValueOrDefault(name, fallback);
+        if (value("lighting.active", 0f) <= 0.5f)
+            return false;
+        kept = scene;
+        return true;
+    }
+
+    private Vector3 LotSun(Func<string, float, float> value) =>
+        SunOverride ?? new Vector3(value("lighting.sunUp", 1f), value("lighting.sunToward", 0f), value("lighting.sunRight", 0f));
+
+    private PausedLotKey? PausedView(SceneViewport view, Vector2 canvas)
+    {
+        if (Speed != 0 || !CanKeepLot(out LotScene? scene, out var value))
+            return null;
+        float Value(string name) => value(name, 0f);
+        if (Value("sky.precipitation") > 0f || Value("sky.thunder") > 0f)
             return null;
 
         bool grass = DrawsGrass(Value("sky.snowPack"));
         return new PausedLotKey(scene, _sceneRevision, _animationSequence, _surroundingsGeneration, view, canvas,
             EffectiveVisualZoom, LiveMode, ShowsPlacement && BuildGridEnabled, ShadowsEnabled,
-            AntiAliasedSprites, SmoothSpriteEdges, TerrainDetail, CharacterDetail, plugins.ActiveTerrainShaderPath,
-            SunOverride ?? new Vector3(Value("lighting.sunUp", 1f), Value("lighting.sunToward"), Value("lighting.sunRight")),
+            AntiAliasedSprites, SmoothSpriteEdges, TerrainDetail, CharacterDetail, ClientPlugins?.ActiveTerrainShaderPath,
+            LotSun(value),
             Value("lighting.nightGlow"), ShadowsEnabled && Value("lighting.shadows") > 0.01f,
             _wind, grass,
             grass ? Value("sky.wetness") : 0f, grass ? new Vector2(Value("sky.autumnTurf"), Value("sky.springBloom")) : default);
@@ -60,9 +78,12 @@ public sealed partial class LotRenderer
     private void ReleasePausedLot()
     {
         _pausedLot = default;
+        _keptLotReady = false;
         Retire(_pausedColor);
         Retire(_pausedDepth);
         _pausedColor = _pausedDepth = null;
+        Retire(_blankSurface);
+        _blankSurface = null;
     }
 
     private void CopyPausedLot(nint command, GPUTexture color, GPUTexture depth, bool restore)
@@ -78,7 +99,15 @@ public sealed partial class LotRenderer
         {
             _pausedColor ??= GPU.MakeTexture(color.Width, color.Height, color.Format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
             _pausedDepth ??= GPU.MakeTexture(depth.Width, depth.Height, depth.Format, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
+            _keptLotReady = false;
         }
+
+        CopyLotPicture(command, color, depth, restore);
+        if (!restore) _pausedLot.MarkSaved();
+    }
+
+    private void CopyLotPicture(nint command, GPUTexture color, GPUTexture depth, bool restore)
+    {
 
         EventProfiler.RecordPass(restore ? "host:restoreLot" : "host:saveLot", (long)color.Width * color.Height);
         nint copy = SDL_BeginGPUCopyPass(command);
@@ -92,7 +121,6 @@ public sealed partial class LotRenderer
         {
             SDL_EndGPUCopyPass(copy);
         }
-        if (!restore) _pausedLot.MarkSaved();
 
         void Copy(GPUTexture target, GPUTexture cached)
         {

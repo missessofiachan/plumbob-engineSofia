@@ -95,9 +95,18 @@ public sealed class FrameProfiler
         }
 
         double elapsedSeconds = (now - _windowStart) / (double)Stopwatch.Frequency;
-        if (Enabled ? _frames < 120 : elapsedSeconds < ReportSeconds)
-            return;
+        if (Enabled ? _frames >= 120 : elapsedSeconds >= ReportSeconds)
+            Report(elapsedSeconds);
+    }
 
+    public void Finish()
+    {
+        if (_frames > 0)
+            Report((Stopwatch.GetTimestamp() - _windowStart) / (double)Stopwatch.Frequency);
+    }
+
+    private void Report(double elapsedSeconds)
+    {
         var averages = new List<(string Phase, long Ticks)>(_order.Count);
         foreach (string phase in _order)
             averages.Add((phase, _totals.GetValueOrDefault(phase)));
@@ -106,6 +115,7 @@ public sealed class FrameProfiler
         if (Enabled)
         {
             EventProfiler.Flush(toAppLog: false);
+            GpuPassTimer.Flush(static line => Console.Error.WriteLine($"SimsSDL: {line}"));
             Console.Error.WriteLine(
                 $"SimsSDL: profile: {fps.ToString("F1", CultureInfo.InvariantCulture)} fps, ms/frame: {phases}, worst {_worstWorkMs.ToString("F2", CultureInfo.InvariantCulture)} ms, over 8.3 ms: {_overBudgetFrames}, rss {ResidentMegabytes()} MB");
         }
@@ -114,6 +124,7 @@ public sealed class FrameProfiler
             AppLog.Info(string.Create(CultureInfo.InvariantCulture,
                 $"Performance: {fps:F1} fps over {elapsedSeconds:F0} s, ms/frame: {phases}; worst {_worstMs:F0} ms ({FormatPhases(_worstFrame, 1)}); frames over 34 ms: {_lateFrames}, over 100 ms: {_slowFrames}; memory {ResidentMegabytes()} MB{ContextSuffix()}"));
             EventProfiler.Flush(toAppLog: true);
+            GpuPassTimer.Flush(AppLog.Info);
         }
 
         _totals.Clear();

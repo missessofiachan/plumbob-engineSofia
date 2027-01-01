@@ -5,9 +5,9 @@
   "downloads/local.lighting/shaders/ambientapply.frag.metallib": "29116e7260bd9dc62f545ebcfb282d94bf4f26ec2a4a3fd87ae08ce46653d3e8",
   "downloads/local.lighting/shaders/ambientapply.frag.msl": "3b2fa96cba1a240d5a4afe48523ec9b2400ed3cf0ef5065d08fd8b17c59844d0",
   "downloads/local.lighting/shaders/ambientapply.frag.spv": "978f48414cef495a0d2327bb31377dde669f33266d62070e8f5e5212c287de7a",
-  "downloads/local.lighting/shaders/ambientblur.frag.metallib": "9f39e730b79ecc7562da70cfbfe61fc6c68c02c1524ede41bf6f7df57e015912",
-  "downloads/local.lighting/shaders/ambientblur.frag.msl": "c13da8cce336bb6ae9ac3fd288128f722c7c7abd1bf6d6e3dc48c8778eee2b97",
-  "downloads/local.lighting/shaders/ambientblur.frag.spv": "fb10be669f3cb96f24db58fe41414b9aa18000cfae4cd168c7f453990c1092d7",
+  "downloads/local.lighting/shaders/ambientblur.frag.metallib": "eebf9140b09d769c2a9505935257824b08caf9252646e53a64427bd50f99b452",
+  "downloads/local.lighting/shaders/ambientblur.frag.msl": "31ebd658f09a706353b6c2d7dd5006247a4b40ab936bfd304940d7e56536a1b1",
+  "downloads/local.lighting/shaders/ambientblur.frag.spv": "d34c1020c3f733399a1ff9cee3d17557faa9e5f55ccfc767671d8225a8ed0182",
   "downloads/local.lighting/shaders/ambientdebug.frag.metallib": "e9b03090879fb8b03747f414fda9764c74ebf38e1fd139698ea29aa25edd200f",
   "downloads/local.lighting/shaders/ambientdebug.frag.msl": "ad4c5cb5795da23aebca13d2ae7664a5abcb4a8c7a0a7157943f4b7b046f72af",
   "downloads/local.lighting/shaders/ambientdebug.frag.spv": "6a6af41a9b4979e2492afc29e87f970440a3e21d87b81811c29a74cf0bd30dc8",
@@ -56,7 +56,7 @@
   "downloads/local.lighting/shaders/vehiclelights.frag.metallib": "2c0684db55c17b2c54db5ef0673a40bd5c07c06ac2e9e954fb152c705c876728",
   "downloads/local.lighting/shaders/vehiclelights.frag.msl": "6f80269c7af4739231dc2c1b31f39ba163607d2152b2a8809237e328c9a82aff",
   "downloads/local.lighting/shaders/vehiclelights.frag.spv": "4830e4d27dce8e9339119bde7194a466b8e6064aa069d84362b9bbf03f59f189",
-  "downloads/local.lighting/shaders/zoomlight.frag.metallib": "8ef7972956e8cacacc6a94b7b52c6d1a7e863c892ea5ebbd32c15b6f5c24b9d7",
-  "downloads/local.lighting/shaders/zoomlight.frag.msl": "bd217dcba728e1a852e5c5d01931c22c2c9de221e00a07087ecbb8a65841b663",
-  "downloads/local.lighting/shaders/zoomlight.frag.spv": "1c39b84ff55f0986964419b4ba0fed0c2c07d0787cf303ba0e277cdea8ba870c"
+  "downloads/local.lighting/shaders/zoomlight.frag.metallib": "21cfea2b8b0de03fdeb23a081dcd5b0b45779c7dfcd0ed47bf4d8260e312293d",
+  "downloads/local.lighting/shaders/zoomlight.frag.msl": "0a214f818420543dbc3a106db1588e5262f873f404dbfc71937a7b17b9600805",
+  "downloads/local.lighting/shaders/zoomlight.frag.spv": "b46c0af9bf2f3f0e5154c20dede1a5b8fbf06f368b7ff565cc212907e7b4b596"
 }

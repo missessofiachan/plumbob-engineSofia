@@ -206,6 +206,46 @@ public sealed class RelationshipPrimitiveTests
     }
 
     [Fact]
+    public void CreatedPeopleDoNotKnowObjectsThatShareANeighborNumber()
+    {
+        var world = new SimulationWorld();
+        var pet = (XPerson)world.Add(new XPerson(20, PrimitiveTestWorld.Definition(XPerson.PersonType)));
+        pet.TypeRecord = new TypeRecord(50);
+        var record = world.Neighbors[1] = new NeighborState(1, pet.Definition) { TypeRecordKey = 50 };
+        record.Relationships.Resize(7, 3);
+        record.Relationships.Set(7, 0, 60);
+
+        world.InitializeCreatedPerson(pet);
+
+        Assert.Equal(1, pet[PersonData.NeighborId]);
+        Assert.Equal(0, pet.Relationships.Count(7));
+        Assert.Equal(60, record.Relationships.Get(7, 0));
+    }
+
+    [Fact]
+    public void CopiedPersonEntriesAreRemovedButObjectEntriesStay()
+    {
+        var people = new RelationshipTable();
+        people.Resize(7, 3);
+        people.Set(7, 0, 60);
+        people.Resize(9, 3);
+        people.Set(9, 0, 60);
+        var saved = new RelationshipTable();
+        saved.Resize(7, 3);
+        saved.Set(7, 0, 40);
+        saved.Resize(8, 1);
+        saved.Set(8, 0, 1);
+        saved.Resize(9, 1);
+        saved.Set(9, 0, 1);
+
+        saved.RemoveCopiesOf(people);
+
+        Assert.Equal(0, saved.Count(7));
+        Assert.Equal(1, saved.Get(8, 0));
+        Assert.Equal(1, saved.Get(9, 0));
+    }
+
+    [Fact]
     public void APersonReadSucceedsWhenTargetNeighborRecordIsMissing()
     {
         var (context, world, me, _) = PersonWorld();
