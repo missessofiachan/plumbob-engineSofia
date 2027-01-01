@@ -61,6 +61,83 @@ internal static class DiscordPresenceFormatter
         return Encoding.UTF8.GetByteCount(result) >= 2 ? result : fallback;
     }
 
+    internal static string PresentDiscordAction(string? action)
+    {
+        string text = (action ?? "").Trim();
+        if (text.Length == 0) return "Currently living life";
+
+        while (text.Length > 1 && (text[0] == '-' || text[0] == '•' || text[0] == '—'))
+            text = text.TrimStart('-', '•', '—', ' ');
+        if (text.StartsWith("Currently ", StringComparison.OrdinalIgnoreCase))
+            text = text[..1].ToUpperInvariant() + text[1..];
+        else
+        {
+            int split = text.IndexOfAny([' ', '\t', '\n']);
+            string verb = split < 0 ? text : text[..split];
+            string remainder = split < 0 ? "" : text[split..].TrimStart();
+            string gerund = ToGerund(verb);
+            text = remainder.Length == 0 ? gerund : $"{gerund} {remainder}";
+        }
+
+        text = text.Length == 1
+            ? text.ToLowerInvariant()
+            : char.ToLowerInvariant(text[0]) + text[1..];
+        return text.StartsWith("currently ", StringComparison.OrdinalIgnoreCase)
+            ? text[..1].ToUpperInvariant() + text[1..]
+            : $"Currently {text}";
+    }
+
+    private static string ToGerund(string verb)
+    {
+        if (verb.Length == 0) return verb;
+
+        string lower = verb.ToLowerInvariant();
+        string gerund = lower switch
+        {
+            "be" => "being",
+            "have" => "having",
+            "go" => "going",
+            "do" => "doing",
+            "die" => "dying",
+            "lie" => "lying",
+            "tie" => "tying",
+            "see" => "seeing",
+            "begin" => "beginning",
+            "run" => "running",
+            "swim" => "swimming",
+            "sit" => "sitting",
+            "stop" => "stopping",
+            "chat" => "chatting",
+            "program" => "programming",
+            _ => null!,
+        };
+        if (gerund is not null) return gerund;
+
+        if (lower.EndsWith("ing", StringComparison.Ordinal))
+            return lower;
+        if (lower.EndsWith("ie", StringComparison.Ordinal))
+            return lower[..^2] + "ying";
+        if (lower.EndsWith("ee", StringComparison.Ordinal) ||
+            lower.EndsWith("ye", StringComparison.Ordinal) ||
+            lower.EndsWith("oe", StringComparison.Ordinal))
+            return lower + "ing";
+        if (lower.EndsWith('e'))
+            return lower[..^1] + "ing";
+        if (ShouldDoubleFinalConsonant(lower))
+            return lower + lower[^1] + "ing";
+        return lower + "ing";
+    }
+
+    private static bool ShouldDoubleFinalConsonant(string verb)
+    {
+        if (verb.Length < 3) return false;
+        char final = verb[^1];
+        if (!char.IsLetter(final) || "aeiou".Contains(final)) return false;
+        char previous = verb[^2];
+        char beforePrevious = verb[^3];
+        return "aeiou".Contains(previous) && !"aeiou".Contains(beforePrevious);
+    }
+
     internal static DiscordActivity Format(DiscordPresenceSnapshot snapshot, DiscordRpcConfig config, int? moodTier, long started)
     {
         bool privateDetails = config.ShowSimDetails;
@@ -100,7 +177,7 @@ internal static class DiscordPresenceFormatter
                     PresenceEmergency.Burglar => "Burglar on Lot!",
                     PresenceEmergency.Grim => "Grim Reaper on Lot",
                     _ when privateDetails && !string.IsNullOrWhiteSpace(snapshot.SimName) =>
-                        $"{snapshot.SimName} — {snapshot.Action ?? "Living life"}",
+                        $"{snapshot.SimName} — {PresentDiscordAction(snapshot.Action)}",
                     _ => "Live Mode",
                 };
                 if (snapshot.Paused) state += " (Paused)";

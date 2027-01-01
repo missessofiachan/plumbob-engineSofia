@@ -58,6 +58,24 @@ public sealed class DiscordPresenceTests
         Assert.Contains("Energy & Fun", DiscordPresenceFormatter.Format(snapshot, new(), 0, 1).SmallText);
     }
 
+    [Theory]
+    [InlineData("Paint", "Currently painting")]
+    [InlineData("- Paint", "Currently painting")]
+    [InlineData("Watch TV", "Currently watching TV")]
+    [InlineData("Go to bed", "Currently going to bed")]
+    [InlineData("Eating", "Currently eating")]
+    [InlineData("Currently sleeping", "Currently sleeping")]
+    [InlineData(null, "Currently living life")]
+    public void LiveActionsUsePresentProgressiveText(string? action, string expected)
+    {
+        Assert.Equal(expected, DiscordPresenceFormatter.PresentDiscordAction(action));
+
+        var snapshot = new DiscordPresenceSnapshot(PresenceMode.Live, "Downtown", "hood_downtown",
+            SimName: "Sofia", Action: action);
+        Assert.Equal($"Sofia — {expected}",
+            DiscordPresenceFormatter.Format(snapshot, new() { ShowSimDetails = true }, null, 1).State);
+    }
+
     [Fact]
     public void PrivacyAndUtf8Clamping()
     {
